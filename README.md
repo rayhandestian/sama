@@ -13,7 +13,7 @@ That sentence is the whole rule. Fill each cell with a number from 0 to 4 so tha
 - **In a browser:** <https://rayhandestian.github.io/sama/> once GitHub Pages is switched on (Settings → Pages → Deploy from a branch → `main`, folder `/docs`). Or open [`docs/index.html`](docs/index.html) from a checkout: it is a single file with nothing to install and no network needed, and it works on a phone.
 - **On paper:** [`docs/sama-book.pdf`](docs/sama-book.pdf), all 106 puzzles with solutions at the back.
 
-The page has 100 puzzles in five levels, six more with the fewest givens possible, a puzzle of the day, a generator for more, notes, undo, hints that give their reasons, and English and Indonesian.
+The page has 100 puzzles in five levels, six more with the fewest givens possible, a puzzle of the day, a generator for more, undo, cross-out marks, hints that settle a cell and give the whole argument for it, and English and Indonesian.
 
 If you would rather find the puzzle's secrets yourself, play a few before reading on. The rest of this page gives some away.
 
@@ -45,7 +45,7 @@ No person has checked any of this. What stands in for that:
 | The fewest-givens table | `math/fewest.cpp` (exhaustive for sides up to 8; for 9, exhaustive that three are not enough, plus one four-given example checked by the engine and by SAT) |
 | The proofs in `docs/maths.md` | Small cases by computer (`test/maths.test.js`); a hostile read by another instance, which found one false sentence and one proof with a hole (both fixed) |
 | The page works | `tools/e2e.py`: taps, drags, keys, hints, reload, two tabs, damaged storage, both languages, a phone-sized screen. The same hostile reviewer found a dozen bugs in the page; each is fixed and has a check |
-| It is fun | Two instances of the model solved four puzzles by hand, cold, and said what they thought. No human has played it. |
+| It is fun, and usable | Two instances of the model solved four puzzles by hand, cold, and said what they thought. A third used the finished page as a newcomer, through screenshots of a phone-sized browser; its complaints are fixed. No human has played it. |
 
 Details, including what the reviewers found wrong and what was changed, are in [docs/making-of.md](docs/making-of.md).
 
@@ -53,7 +53,7 @@ Details, including what the reviewers found wrong and what was changed, are in [
 
 - **Whether it is new.** I searched for the rule and did not find it. The nearest relative I know of is Nikoli's Sukoro, where a number counts neighbouring cells that hold *any* number and equal numbers may not touch, which is nearly the opposite. The puzzle world is large and I may have missed it.
 - **The difficulty levels.** They are defined by what my solver needs (how long a chain of "suppose this were 1…" it has to follow), not by timing people. The two model playtesters found better routes than the solver did.
-- **Hints are sound but not always the neatest.** A hint shows the shortest chain of reasoning the engine can find at that moment, and every chain is a valid argument (tested), but a person will often see a quicker way.
+- **Hints are sound but not always the neatest.** Every hint is a complete argument from what is on the screen (tested by replaying each step against the rule), and the engine picks the shortest it can find, but a person will often see a quicker way.
 - **The page is drawn, not described.** It has not been made usable with a screen reader.
 - **Reviewers that share my blind spots.** Every check above was written or run by the same model. Agreement between copies of one mind is weaker evidence than it looks.
 

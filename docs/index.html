@@ -67,6 +67,7 @@ p { margin: 0; }
 .nav:disabled { opacity: 0.35; }
 
 #board { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; border-radius: 6px; }
+#board:focus:not(:focus-visible) { outline: none; }
 #board text { pointer-events: none; }
 
 .pad { display: grid; grid-template-columns: repeat(var(--keys, 6), minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
@@ -83,6 +84,7 @@ p { margin: 0; }
 
 .say { padding: 16px 18px; border-radius: 16px; background: var(--paper); color: var(--ink); }
 .stage .say { margin-top: 14px; }
+.stage .say.greeting { margin: 0 0 14px; }
 .stage.covered .pad, .stage.covered .tools { display: none; }
 .say p + p, .say ol + p { margin-top: 8px; }
 .say ol { margin: 0; padding-left: 1.3em; }
@@ -118,6 +120,7 @@ p { margin: 0; }
 .chip[aria-current="true"] { outline: 3px solid var(--paper); outline-offset: 3px; }
 
 .more { display: grid; gap: 14px; justify-items: start; }
+.more .note { margin-top: 6px; font-size: 13px; color: var(--soft); }
 .make { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .make label { display: grid; gap: 4px; font-size: 13px; color: var(--soft); }
 .make select { appearance: none; -webkit-appearance: none; border: 0; border-radius: 10px; padding: 9px 30px 9px 12px; font-weight: 700; font-size: 14px; color: var(--ink); background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%230E1330' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center / 11px; }
@@ -142,7 +145,8 @@ p { margin: 0; }
 @media (max-width: 860px) {
   .play { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .stage { max-width: 540px; width: 100%; margin: 0 auto; }
-  .rule { margin: 16px 0 16px; }
+  .rule { margin: 12px 0 12px; font-size: clamp(21px, 5.6vw, 34px); }
+  .page { padding-top: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #board.won .tok { animation: none; }
@@ -204,7 +208,7 @@ p { margin: 0; }
       </section>
 
       <section class="more">
-        <button class="wide" id="daily"></button>
+        <div><button class="wide" id="daily"></button><p class="note" id="daily-note"></p></div>
         <h2 id="make-title"></h2>
         <div class="make">
           <label><span id="make-level-label"></span><select id="make-level"></select></label>
@@ -656,10 +660,12 @@ function newTrace(n) {
 }
 
 /**
- * Given a traced propagation that ended in a contradiction, keep only the
- * eliminations the contradiction actually rests on, in the order they happened.
+ * From a traced propagation, keep only the eliminations that a conclusion
+ * actually rests on, in the order they happened. The conclusion is given as
+ * `roots`, a list of [cell, value] eliminations; by default it is "the dead cell
+ * lost everything", for a propagation that ended in a contradiction.
  */
-function chainOf(board, start, trace) {
+function chainOf(board, start, trace, roots = null) {
   const { events, elimBy, dead } = trace;
   const needed = new Set();
   const stack = [];
@@ -678,7 +684,7 @@ function chainOf(board, start, trace) {
   };
   const decided = (x, v, before) => VALUES.every(u => u === v || lacks(x, u, before));
 
-  for (const u of VALUES) want(dead, u, events.length);
+  for (const [x, u] of roots || VALUES.map(u => [dead, u])) want(x, u, events.length);
   while (stack.length) {
     const e = stack.pop();
     const { kind, pivot, cell, v } = events[e];
@@ -701,32 +707,32 @@ function chainOf(board, start, trace) {
  * Every "what if" that counting refutes: assume a candidate, follow the
  * consequences, hit a contradiction. Each entry carries the chain of
  * eliminations the contradiction rests on.
+ *
+ * `full` matters when `dom` is not already at the counting fixpoint (a player
+ * who has not written down everything counting gives): the consequences are
+ * then followed from the whole board, so the chain is a complete argument
+ * from exactly what `dom` says and nothing more.
  */
-function whatIfs(board, dom) {
+function whatIfs(board, dom, full = false) {
   const out = [];
   for (const c of board.live) {
     if (valueOf(dom[c]) >= 0) continue;
     for (const v of VALUES) {
       if (!((dom[c] >> v) & 1)) continue;
-      const start = dom.slice();
-      start[c] = 1 << v;
-      const work = start.slice();
-      const trace = newTrace(board.n);
-      if (propagate(board, work, [c, ...board.nb[c]], trace)) continue;
-      const chain = chainOf(board, start, trace);
-      out.push({ type: 'whatif', cell: c, v, removed: 1 << v, chain, dead: trace.dead });
+      const w = refute(board, dom, c, v, full);
+      if (w) out.push(w);
     }
   }
   return out;
 }
 
 /** Assume cell = v and count: returns the refuting what-if step, or null if no contradiction. */
-function refute(board, dom, cell, v) {
+function refute(board, dom, cell, v, full = false) {
   const start = dom.slice();
   start[cell] = 1 << v;
   const work = start.slice();
   const trace = newTrace(board.n);
-  if (propagate(board, work, [cell, ...board.nb[cell]], trace)) return null;
+  if (propagate(board, work, full ? null : [cell, ...board.nb[cell]], trace)) return null;
   return { type: 'whatif', cell, v, removed: 1 << v, chain: chainOf(board, start, trace), dead: trace.dead };
 }
 
@@ -737,15 +743,15 @@ function refute(board, dom, cell, v) {
  * over a shorter one that did not, and a reviewer caught it showing a 36-step
  * chain where a 2-step one was available.)
  */
-function findWhatIf(board, dom, maxChain = Infinity) {
+function findWhatIf(board, dom, maxChain = Infinity, full = false) {
   let best = null;
   let bestGain = -1;
-  for (const w of whatIfs(board, dom)) {
+  for (const w of whatIfs(board, dom, full)) {
     if (w.chain.length > maxChain) continue;
     if (best && w.chain.length > best.chain.length) continue;
     const work = dom.slice();
     work[w.cell] &= ~w.removed;
-    propagate(board, work, [w.cell, ...board.nb[w.cell]]);
+    propagate(board, work, full ? null : [w.cell, ...board.nb[w.cell]]);
     let gain = 0;
     for (const i of board.live) if (valueOf(work[i]) >= 0 && valueOf(dom[i]) < 0) gain++;
     if (!best || w.chain.length < best.chain.length || gain > bestGain) {
@@ -864,15 +870,48 @@ function deduce(board, givens, { maxChain = Infinity } = {}) {
 }
 
 /**
- * The next deduction from a partly filled grid (blanks are -1), or null when
- * nothing is left to deduce. Assumes the filled cells are correct.
+ * The next cell counting can settle, with the argument for it: the chain of
+ * eliminations, each justified by the ones before it, that leaves the cell one
+ * number. Of all the cells counting can settle, the one with the shortest
+ * chain. Null if counting settles nothing more.
+ */
+function nextSettled(board, dom) {
+  const work = dom.slice();
+  const trace = newTrace(board.n);
+  if (!propagate(board, work, null, trace)) return null;
+  let best = null;
+  for (const i of board.live) {
+    const v = valueOf(work[i]);
+    if (v < 0 || valueOf(dom[i]) >= 0) continue;
+    const roots = VALUES.filter(u => u !== v && (dom[i] >> u) & 1).map(u => [i, u]);
+    const chain = chainOf(board, dom, trace, roots);
+    if (!best || chain.length < best.chain.length) best = { type: 'direct', cell: i, value: v, removed: dom[i] & ~(1 << v), chain };
+  }
+  return best;
+}
+
+/**
+ * A hint: the next thing to do from a partly filled grid (blanks are -1), with
+ * its whole argument, or null when nothing is left to deduce. `dom` may carry
+ * extra knowledge (a player's crossed-out candidates). Assumes what is filled
+ * in is correct.
+ *
+ *   {type: 'direct', cell, value, chain}   counting settles this cell
+ *   {type: 'whatif', cell, v, chain, dead} supposing cell = v leads to a contradiction
  */
 function nextStep(board, values, dom = null) {
   dom = dom || domains(board, values);
-  const batch = available(board, dom);
-  if (batch.length) return { type: 'count', ...batch[0] };
-  if (board.live.every(i => valueOf(dom[i]) >= 0)) return null;
-  return findWhatIf(board, dom);
+  if (allDecided(board, dom)) return null;
+  const settled = nextSettled(board, dom);
+  if (settled) return settled;
+  // Counting settles nothing. Choose the supposition as a solver would, from
+  // everything counting already rules out (noted by the player or not), so that
+  // it is a real "what if" and not a counting step in disguise. Then retell it
+  // from only what the player can see, so the chain is complete in itself.
+  const known = dom.slice();
+  if (!propagate(board, known)) return null;
+  const pick = findWhatIf(board, known);
+  return pick && (refute(board, dom, pick.cell, pick.v, true) || pick);
 }
 
 // ---------------------------------------------------------------------------
@@ -962,7 +1001,7 @@ function generate(board, { rng: random = Math.random, bound = 0, symmetry = 'rot
   return { givens, solution: sol };
 }
 
-return { VALUES, Board, parse, format, isSama, liars, symmetryOf, canonicalForm, rng, domains, valueOf, propagate, solve, available, whatIfs, findWhatIf, deduce, nextStep, solvableWithin, BOUNDS, rate, generate };
+return { VALUES, Board, parse, format, isSama, liars, symmetryOf, canonicalForm, rng, domains, valueOf, propagate, solve, available, whatIfs, findWhatIf, deduce, nextSettled, nextStep, solvableWithin, BOUNDS, rate, generate };
 })();
 
 const __levels = (() => {
@@ -1049,17 +1088,17 @@ const STRINGS = {
     howExample: 'In this finished grid the 0 touches no other 0, each 1 touches exactly one 1, and each 2 touches exactly two 2s.',
     howPlay: 'Pick a number, then tap cells to place it. Tap a cell again to clear it. Drag to place several at once.',
     howMarks: 'A number is drawn hollow until its count is right, and red once it can no longer come right.',
-    howNotes: 'Switch on Notes to mark the numbers a cell cannot be.',
-    howKeys: 'Keyboard: arrows move, 0 to 4 place, Backspace clears, N notes, Z undo, H hint.',
+    howNotes: 'Switch on Cross out and tap a cell to strike the selected number out there: a reminder that it cannot go in that cell.',
+    howKeys: 'Keyboard: arrows move, 0 to 4 place, Backspace clears, N switches Cross out, Z undo, H hint, Enter accepts a hint.',
     place: 'Place {n}',
     erase: 'Erase',
-    notes: 'Notes',
+    notes: 'Cross out',
     undo: 'Undo',
     redo: 'Redo',
     hint: 'Hint',
     restart: 'Start over',
     apply: 'Do it',
-    dismiss: 'Close',
+    dismiss: 'Got it',
     prev: 'Previous puzzle',
     next: 'Next puzzle',
     gentle: 'Gentle',
@@ -1068,16 +1107,17 @@ const STRINGS = {
     hard: 'Hard',
     fiendish: 'Fiendish',
     minimal: 'Minimal',
-    gentleBlurb: 'Counting is enough, and there is never only one thing to find.',
-    steadyBlurb: 'Counting is enough, but the givens are fewer and the next step can hide.',
+    gentleBlurb: 'Every step comes from counting around one cell, and there are always several to choose from.',
+    steadyBlurb: 'Counting is still enough, but with fewer givens the next step is harder to spot.',
     trickyBlurb: 'Now and then you must look one move ahead.',
     hardBlurb: 'Look two or three moves ahead.',
     fiendishBlurb: 'Long chains of consequence.',
-    minimalBlurb: 'As few givens as a board of that size can have. No smaller puzzle exists: a computer went through every possibility.',
+    minimalBlurb: 'The fewest givens a board of each size can have and still have just one solution. A computer checked every smaller possibility.',
     puzzles: 'Puzzles',
     puzzleN: 'Puzzle {n}',
     daily: 'Today',
     dailyTitle: 'Puzzle of the day',
+    dailyNote: 'Gentle on Monday, fiendish by Sunday.',
     make: 'Make one',
     makeTitle: 'A new puzzle',
     size: 'Size',
@@ -1099,25 +1139,25 @@ const STRINGS = {
     hintSo: 'So {x} is {v}.',
     hintSuppose: 'Suppose {a} were {v}.',
     hintDead: 'Now {d} has no number left, so {a} is not {v}.',
-    hintDeadSelf: 'That cannot be, so {a} is not {v}.',
+    hintDeadSelf: 'But {a} was supposed to be {v}. So {a} is not {v}.',
     full0: '{p} is 0, so {x} is not 0.',
-    full1: '{p} is 1 and already has its partner, so {x} is not 1.',
+    full1: '{p} is 1 and already touches a 1, so {x} is not 1.',
     full2: '{p} is 2 and already touches two 2s, so {x} is not 2.',
-    need1: '{p} is 1 and only {x} can be its partner, so {x} is 1.',
-    need2: '{p} is 2 and has no room to spare for its two 2s, so {x} is 2.',
-    few1: '{x} cannot be 1: nothing beside it could be its partner.',
-    few2: '{x} cannot be 2: fewer than two of its neighbours could be 2.',
+    need1: '{p} is 1 and {x} is the only neighbour that can be 1, so {x} is 1.',
+    need2: '{p} is 2 and only two of its neighbours can be 2, so {x} is 2.',
+    few1: '{x} cannot be 1: none of its neighbours can be 1.',
+    few2: '{x} cannot be 2: fewer than two of its neighbours can be 2.',
     many0: '{x} cannot be 0: it touches a 0.',
     many1: '{x} cannot be 1: it would touch two 1s.',
     many2: '{x} cannot be 2: it would touch three 2s.',
     then: 'Then {s}',
     cFull0: '{x} is not 0, because it touches {p}.',
-    cFull1: '{p} has its partner, so {x} is not 1.',
-    cFull2: '{p} has its two 2s, so {x} is not 2.',
-    cNeed1: 'only {x} can be the partner of {p}, so {x} is 1.',
-    cNeed2: '{p} has no room to spare for its 2s, so {x} is 2.',
-    cFew1: '{x} cannot be 1: nothing beside it could be its partner.',
-    cFew2: '{x} cannot be 2: fewer than two of its neighbours could be 2.',
+    cFull1: '{p} already touches a 1, so {x} is not 1.',
+    cFull2: '{p} already touches two 2s, so {x} is not 2.',
+    cNeed1: '{x} is the only neighbour of {p} that can be 1, so {x} is 1.',
+    cNeed2: 'only two neighbours of {p} can be 2, so {x} is 2.',
+    cFew1: '{x} cannot be 1: none of its neighbours can be 1.',
+    cFew2: '{x} cannot be 2: fewer than two of its neighbours can be 2.',
     cMany0: '{x} cannot be 0: it touches a 0.',
     cMany1: '{x} cannot be 1: it would touch two 1s.',
     cMany2: '{x} cannot be 2: it would touch three 2s.',
@@ -1140,45 +1180,46 @@ const STRINGS = {
     howExample: 'Pada papan yang sudah selesai ini, angka 0 tidak bersebelahan dengan 0 lain, setiap angka 1 bersebelahan dengan tepat satu angka 1, dan setiap angka 2 bersebelahan dengan tepat dua angka 2.',
     howPlay: 'Pilih angka, lalu ketuk petak untuk mengisinya. Ketuk petak itu lagi untuk mengosongkannya. Geser untuk mengisi beberapa petak sekaligus.',
     howMarks: 'Angka digambar berongga sampai hitungannya pas, dan merah bila hitungannya tidak mungkin pas lagi.',
-    howNotes: 'Nyalakan Catatan untuk menandai angka yang tidak mungkin di suatu petak.',
-    howKeys: 'Papan ketik: panah untuk bergerak, 0 sampai 4 untuk mengisi, Backspace untuk mengosongkan, N catatan, Z urungkan, H petunjuk.',
+    howNotes: 'Nyalakan Coret lalu ketuk petak untuk mencoret angka yang dipilih di sana: pengingat bahwa angka itu tidak mungkin di petak tersebut.',
+    howKeys: 'Papan ketik: panah untuk bergerak, 0 sampai 4 untuk mengisi, Backspace untuk mengosongkan, N untuk Coret, Z urungkan, H petunjuk, Enter menerima petunjuk.',
     place: 'Isi {n}',
     erase: 'Hapus',
-    notes: 'Catatan',
+    notes: 'Coret',
     undo: 'Urungkan',
     redo: 'Ulangi',
     hint: 'Petunjuk',
     restart: 'Mulai lagi',
     apply: 'Lakukan',
-    dismiss: 'Tutup',
+    dismiss: 'Mengerti',
     prev: 'Teka-teki sebelumnya',
     next: 'Teka-teki berikutnya',
     gentle: 'Santai',
-    steady: 'Mantap',
+    steady: 'Sedang',
     tricky: 'Pelik',
     hard: 'Sulit',
     fiendish: 'Ganas',
     minimal: 'Minimal',
-    gentleBlurb: 'Cukup dengan menghitung, dan tidak pernah hanya ada satu hal yang bisa ditemukan.',
-    steadyBlurb: 'Cukup dengan menghitung, tetapi angka awalnya lebih sedikit dan langkah berikutnya bisa tersembunyi.',
+    gentleBlurb: 'Setiap langkah cukup dengan menghitung di sekitar satu petak, dan selalu ada beberapa langkah yang bisa dipilih.',
+    steadyBlurb: 'Masih cukup dengan menghitung, tetapi angka awalnya lebih sedikit dan langkah berikutnya lebih sulit ditemukan.',
     trickyBlurb: 'Sesekali perlu melihat satu langkah ke depan.',
     hardBlurb: 'Lihat dua atau tiga langkah ke depan.',
     fiendishBlurb: 'Rantai akibat yang panjang.',
-    minimalBlurb: 'Angka awal sesedikit mungkin untuk papan seukuran itu. Tidak ada teka-teki yang lebih kecil: komputer sudah memeriksa semua kemungkinan.',
+    minimalBlurb: 'Angka awal paling sedikit yang masih memberi tepat satu jawaban untuk papan seukuran itu. Komputer sudah memeriksa semua kemungkinan yang lebih kecil.',
     puzzles: 'Teka-teki',
     puzzleN: 'Teka-teki {n}',
     daily: 'Hari ini',
     dailyTitle: 'Teka-teki hari ini',
+    dailyNote: 'Santai di hari Senin, ganas di hari Minggu.',
     make: 'Buat baru',
     makeTitle: 'Teka-teki baru',
     size: 'Ukuran',
     level: 'Tingkat',
     go: 'Buat',
     making: 'Sedang membuat teka-teki…',
-    solved: 'Selesai. Semua angka berkata benar.',
+    solved: 'Selesai. Semua angka berkata jujur.',
     solvedIn: 'Selesai dalam {time}.',
     doneOf: '{done} dari {total} selesai',
-    wrongOne: 'Satu angkamu tidak mungkin benar. Angka itu ditandai.',
+    wrongOne: 'Salah satu angkamu tidak mungkin benar. Angka itu ditandai.',
     wrongMany: '{n} angkamu tidak mungkin benar. Semuanya ditandai.',
     wrongNoteOne: 'Salah satu catatanmu mencoret angka yang benar. Petaknya ditandai.',
     wrongNoteMany: '{n} catatanmu mencoret angka yang benar. Petak-petaknya ditandai.',
@@ -1190,24 +1231,24 @@ const STRINGS = {
     hintSo: 'Jadi {x} adalah {v}.',
     hintSuppose: 'Andaikan {a} adalah {v}.',
     hintDead: 'Sekarang {d} tidak punya angka yang mungkin, jadi {a} bukan {v}.',
-    hintDeadSelf: 'Itu mustahil, jadi {a} bukan {v}.',
+    hintDeadSelf: 'Padahal {a} diandaikan {v}. Jadi {a} bukan {v}.',
     full0: '{p} adalah 0, jadi {x} bukan 0.',
-    full1: '{p} adalah 1 dan sudah punya pasangan, jadi {x} bukan 1.',
+    full1: '{p} adalah 1 dan sudah bersebelahan dengan angka 1, jadi {x} bukan 1.',
     full2: '{p} adalah 2 dan sudah bersebelahan dengan dua angka 2, jadi {x} bukan 2.',
-    need1: '{p} adalah 1 dan hanya {x} yang bisa menjadi pasangannya, jadi {x} adalah 1.',
-    need2: '{p} adalah 2 dan tempat untuk dua angka 2-nya pas-pasan, jadi {x} adalah 2.',
-    few1: '{x} tidak mungkin 1: tidak ada petak di sebelahnya yang bisa menjadi pasangannya.',
+    need1: '{p} adalah 1 dan hanya {x} tetangganya yang bisa menjadi 1, jadi {x} adalah 1.',
+    need2: '{p} adalah 2 dan hanya dua tetangganya yang bisa menjadi 2, jadi {x} adalah 2.',
+    few1: '{x} tidak mungkin 1: tidak ada tetangganya yang bisa menjadi 1.',
     few2: '{x} tidak mungkin 2: kurang dari dua tetangganya yang bisa menjadi 2.',
     many0: '{x} tidak mungkin 0: ia bersebelahan dengan 0.',
     many1: '{x} tidak mungkin 1: ia akan bersebelahan dengan dua angka 1.',
     many2: '{x} tidak mungkin 2: ia akan bersebelahan dengan tiga angka 2.',
     then: 'Maka {s}',
     cFull0: '{x} bukan 0, karena bersebelahan dengan {p}.',
-    cFull1: '{p} sudah punya pasangan, jadi {x} bukan 1.',
-    cFull2: '{p} sudah punya dua angka 2, jadi {x} bukan 2.',
-    cNeed1: 'hanya {x} yang bisa menjadi pasangan {p}, jadi {x} adalah 1.',
-    cNeed2: 'tempat untuk angka 2 milik {p} pas-pasan, jadi {x} adalah 2.',
-    cFew1: '{x} tidak mungkin 1: tidak ada petak di sebelahnya yang bisa menjadi pasangannya.',
+    cFull1: '{p} sudah bersebelahan dengan angka 1, jadi {x} bukan 1.',
+    cFull2: '{p} sudah bersebelahan dengan dua angka 2, jadi {x} bukan 2.',
+    cNeed1: 'hanya {x} tetangga {p} yang bisa menjadi 1, jadi {x} adalah 1.',
+    cNeed2: 'hanya dua tetangga {p} yang bisa menjadi 2, jadi {x} adalah 2.',
+    cFew1: '{x} tidak mungkin 1: tidak ada tetangganya yang bisa menjadi 1.',
     cFew2: '{x} tidak mungkin 2: kurang dari dua tetangganya yang bisa menjadi 2.',
     cMany0: '{x} tidak mungkin 0: ia bersebelahan dengan 0.',
     cMany1: '{x} tidak mungkin 1: ia akan bersebelahan dengan dua angka 1.',
@@ -1215,10 +1256,10 @@ const STRINGS = {
     retireAsk: 'Kamu belum pernah memerlukan angka 3 atau 4. Dan tidak akan pernah.',
     retireWhy: 'Kenapa?',
     retireProof: 'Ambil papan mana pun yang memuat angka 3. Cari baris paling atas yang punya angka 3, lalu angka 3 paling kiri di baris itu. Petak di atasnya bukan 3, begitu juga petak di kirinya. Jadi ia bersebelahan dengan paling banyak dua angka 3, dan ia berbohong. Hal yang sama berlaku untuk 4.',
-    retireDo: 'Simpan angka 3 dan 4',
-    retireKeep: 'Biarkan saja',
+    retireDo: 'Sembunyikan angka 3 dan 4',
+    retireKeep: 'Tetap tampilkan',
     show34: 'Tampilkan 3 dan 4',
-    assist: 'Gambar angka berongga dan merah',
+    assist: 'Tampilkan angka berongga dan merah',
     language: 'Bahasa',
     samaMeans: '“Sama” berarti setara atau serupa, dan itulah seluruh aturannya.',
     madeBy: 'Aturan, teka-teki, dan halaman ini dibuat oleh Claude, sebuah model AI, dalam sekali duduk.',
@@ -1237,7 +1278,10 @@ const cap = s => s[0].toUpperCase() + s.slice(1);
 /**
  * Turn a deduction step into sentences. Cells are named A, B, C… in the order
  * they come up; `labels` says which cell each letter stands for, so the page
- * can mark them on the board.
+ * can mark them on the board. Three kinds of step:
+ *   direct  counting settles a cell (a hint): every step of the argument, then the number
+ *   count   one counting elimination on its own
+ *   whatif  "suppose A were v", the consequences, the contradiction
  *
  * @param dom candidate masks as they were before the step
  * @returns {{labels: {cell: number, label: string}[], lines: string[], result: {cell: number, removed: number, value: number}}}
@@ -1257,7 +1301,22 @@ function explain(lang, step, dom) {
   const left = dom[step.cell] & ~step.removed;
   const result = { cell: step.cell, removed: step.removed, value: valueOf(left) };
 
-  if (step.type === 'count') {
+  if (step.type === 'direct') {
+    // counting settles this cell: give every step of the argument, the cell itself being A
+    name(step.cell);
+    result.value = step.value;
+    const d = dom.slice();
+    for (const ev of step.chain) {
+      const p = ev.kind === 'full' || ev.kind === 'need' ? name(ev.pivot) : null;
+      let line = t(lang, ev.kind + ev.v, { p, x: name(ev.cell) });
+      d[ev.cell] &= ~ev.removed;
+      // a cell settled along the way is worth saying out loud; the next step may lean on it
+      if (ev.cell !== step.cell && valueOf(d[ev.cell]) >= 0 && ev.kind !== 'need') line += ' ' + t(lang, 'hintSo', { x: name(ev.cell), v: valueOf(d[ev.cell]) });
+      lines.push(line);
+    }
+    const last = step.chain[step.chain.length - 1];
+    if (!(last.kind === 'need' && last.cell === step.cell)) lines.push(t(lang, 'hintLeaves', { v: step.value }));
+  } else if (step.type === 'count') {
     const p = step.kind === 'full' || step.kind === 'need' ? name(step.pivot) : null;
     lines.push(t(lang, step.kind + step.v, { p, x: name(step.cell) }));
     if (result.value >= 0 && step.kind !== 'need') lines.push(t(lang, 'hintLeaves', { v: result.value }));
@@ -1292,7 +1351,8 @@ const __draw = (() => {
 // when its joins equal its value, so:
 //   solid   the count is right as things stand
 //   hollow  not enough joins yet
-//   red     too many joins, or not enough room left to get there
+//   red     too many joins, or not enough room left to get there (the disc only:
+//           the joins keep their colour, so the shape stays readable)
 
 const COLORS = {
   page: '#1F2F9E',
@@ -1310,6 +1370,7 @@ const CELL = 100; // one cell in drawing units
 const INSET = 3; // gap between tiles
 const R = 29; // disc radius, and half the width of a join
 const WALL = 9; // thickness of a hollow number's outline
+const OVER = 2; // shapes of one colour overlap by this much, so no hairline shows where they meet
 const FONT = "'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif";
 
 /** 'blank' | 'true' | 'hungry' | 'liar' for one cell of a partly filled grid. */
@@ -1359,26 +1420,28 @@ function drawBoard(board, { values, givens, notes = null, labels = null, dim = t
     const cy = y + CELL / 2;
     if (v < 0) {
       if (notes && notes[i]) {
-        // numbers ruled out, each struck through
+        // numbers crossed out, each struck through
         const out = [];
         for (let u = 0; u < range; u++) if ((notes[i] >> u) & 1) out.push(u);
+        const size = out.length > 3 ? 21 : 29;
+        const step = out.length > 3 ? 18 : 27;
         out.forEach((u, k) => {
-          const nx = cx + (k - (out.length - 1) / 2) * 21;
-          tops.push(`<text class="note" x="${nx}" y="${cy}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="22" font-weight="700" fill="${COLORS.ink}" fill-opacity=".45">${u}</text>` +
-            `<path class="strike" d="M${nx - 8} ${cy + 10} L${nx + 8} ${cy - 10}" stroke="${COLORS.red}" stroke-width="3" stroke-linecap="round" stroke-opacity=".75"/>`);
+          const nx = cx + (k - (out.length - 1) / 2) * step;
+          tops.push(`<text class="note" x="${nx}" y="${cy}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="${size}" font-weight="700" fill="${COLORS.ink}" fill-opacity=".62">${u}</text>` +
+            `<path class="strike" d="M${nx - size * 0.36} ${cy + size * 0.42} L${nx + size * 0.36} ${cy - size * 0.42}" stroke="${COLORS.red}" stroke-width="3.6" stroke-linecap="round"/>`);
         });
       }
       continue;
     }
     const state = assist ? cellState(board, values, i) : 'true';
-    const color = state === 'liar' ? COLORS.red : TOKEN[v];
+    const color = TOKEN[v];
     const hollow = state === 'hungry';
     const arms = [];
     for (const j of board.nb[i]) {
       if (values[j] !== v) continue;
       const d = j - i;
       // from the centre to just past the shared edge, so neighbouring arms overlap by a hair
-      const reach = CELL / 2 + 0.5;
+      const reach = CELL / 2 + OVER;
       const rect = (half, cls, fill) => {
         const [ax, ay, aw, ah] =
           d === 1 ? [cx, cy - half, reach, 2 * half]
@@ -1395,11 +1458,11 @@ function drawBoard(board, { values, givens, notes = null, labels = null, dim = t
     const r0 = (i / w) | 0;
     const c0 = i % w;
     if (r0 + 1 < board.h && c0 + 1 < w && values[i + 1] === v && values[i + w] === v && values[i + w + 1] === v) {
-      const side = CELL - 2 * R + 1;
-      arms.push(`<rect class="fill" x="${cx + R - 0.5}" y="${cy + R - 0.5}" width="${side}" height="${side}" fill="${color}"/>`);
+      const side = CELL - 2 * R + 2 * OVER;
+      arms.push(`<rect class="fill" x="${cx + R - OVER}" y="${cy + R - OVER}" width="${side}" height="${side}" fill="${color}"/>`);
     }
     const delay = won ? ` style="--d:${(((i / w) | 0) + (i % w)) * 40}ms"` : '';
-    out.push(`<g class="tok s-${assist ? state : 'plain'} v${v}"${delay}>${arms.join('')}<circle class="disc " cx="${cx}" cy="${cy}" r="${R}" fill="${color}"/></g>`);
+    out.push(`<g class="tok s-${assist ? state : 'plain'} v${v}"${delay}>${arms.join('')}<circle class="disc " cx="${cx}" cy="${cy}" r="${R}" fill="${state === 'liar' ? COLORS.red : color}"/></g>`);
     if (hollow) cores.push(`<circle class="core" cx="${cx}" cy="${cy}" r="${R - WALL}" fill="${COLORS.paper}"/>`);
     const light = hollow || (state !== 'liar' && v === 1);
     tops.push(`<text class="num" x="${cx}" y="${cy}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="34" font-weight="800" fill="${light ? COLORS.ink : '#fff'}">${v}</text>`);
@@ -1421,7 +1484,7 @@ function drawBoard(board, { values, givens, notes = null, labels = null, dim = t
     }
     for (const { cell, label } of labels) {
       const [x, y] = xy(cell);
-      out.push(`<g class="badge"><circle cx="${x + 20}" cy="${y + 20}" r="15" fill="${COLORS.ink}" stroke="${COLORS.paper}" stroke-width="3"/><text x="${x + 20}" y="${y + 20}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="${label.length > 1 ? 12.5 : 17}" font-weight="800" fill="#fff">${label}</text></g>`);
+      out.push(`<g class="badge"><circle cx="${x + 21}" cy="${y + 21}" r="18" fill="${COLORS.ink}" stroke="${COLORS.paper}" stroke-width="3"/><text x="${x + 21}" y="${y + 21}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="${label.length > 1 ? 15 : 21}" font-weight="800" fill="#fff">${label}</text></g>`);
     }
   }
   if (cursor >= 0 && !board.hole[cursor]) {
@@ -1448,7 +1511,7 @@ return { COLORS, cellState, drawBoard, boardSvg };
 const __app = (() => {
 // The page. Everything about the puzzle itself lives in engine.js; this file is
 // input, drawing, progress and words.
-const { parse, format, isSama, domains, available, findWhatIf, valueOf } = __engine;
+const { parse, format, isSama, domains, nextStep, valueOf } = __engine;
 const { LEVELS, craftAny } = __levels;
 const { t, explain } = __words;
 const { drawBoard, COLORS } = __draw;
@@ -1587,7 +1650,7 @@ let brush = 2;
 let ticker = 0;
 
 function welcome() {
-  return { welcome: true, lines: [T('ruleMore'), T('howPlay')] };
+  return { welcome: true, lines: [T('ruleMore')] }; // short enough that board and number pad stay on a phone's screen
 }
 
 function open(key) {
@@ -1597,7 +1660,7 @@ function open(key) {
   P = p;
   S = {
     values: p.givens.slice(), notes: new Uint8Array(p.board.n), undo: [], redo: [],
-    notesMode: false, cursor: -1, keys: false, hint: null, wrong: null,
+    notesMode: false, cursor: -1, keys: false, hint: null, marks: null,
     ms: 0, running: false, since: 0, solved: false, proof: false,
   };
   const text = format(p.board, p.givens);
@@ -1618,10 +1681,7 @@ function open(key) {
     } else delete store.progress[p.key];
   }
   if (brush !== 'erase' && brush > 2 && store.retired) brush = 2;
-  if (!Object.keys(store.progress).length && !store.welcomed) {
-    S.hint = welcome();
-    $('.how').open = window.matchMedia('(min-width: 861px)').matches;
-  }
+  if (!Object.keys(store.progress).length && !store.welcomed) S.hint = welcome();
   tab = p.levelId;
   store.last = p.key;
   save();
@@ -1635,6 +1695,7 @@ function open(key) {
   clearInterval(ticker);
   ticker = setInterval(tick, 1000);
   renderAll();
+  window.scrollTo({ top: 0 }); // whichever link brought us here, show the board
 }
 
 /** Go to a puzzle the way a link would, so the browser's Back button comes back. */
@@ -1733,7 +1794,7 @@ function strokeFor(i) {
 function changed() {
   store.welcomed = true;
   S.hint = null;
-  S.wrong = null;
+  S.marks = null;
   startClock();
   if (P.board.live.every(i => S.values[i] >= 0) && isSama(P.board, S.values)) {
     stopClock();
@@ -1756,28 +1817,29 @@ function hint() {
   const badNotes = blanks.filter(i => (S.notes[i] >> P.solution[i]) & 1);
   if (wrong.length) {
     // a hint built on a wrong number would be nonsense: point the mistakes out first
-    S.wrong = wrong;
+    S.marks = { wrong };
     S.hint = { lines: [wrong.length === 1 ? T('wrongOne') : T('wrongMany', { n: wrong.length })], action: 'clearWrong' };
   } else if (badNotes.length) {
-    S.wrong = badNotes;
+    S.marks = { wrong: badNotes };
     S.hint = { lines: [badNotes.length === 1 ? T('wrongNoteOne') : T('wrongNoteMany', { n: badNotes.length })], action: 'clearNotes' };
   } else {
     const dom = domains(P.board, S.values);
-    for (const i of blanks) dom[i] &= ~(S.notes[i] & 7); // build on what the player has already ruled out
+    for (const i of blanks) dom[i] &= ~(S.notes[i] & 7); // build on what the player has already crossed out
     const noted = blanks.find(i => valueOf(dom[i]) >= 0);
-    const batch = noted === undefined ? available(P.board, dom) : [];
     if (noted !== undefined) {
-      // the player's own notes leave one number here; nothing more to deduce, just write it in
+      // the player's own cross-outs leave one number here: nothing to deduce, just write it in
       const v = valueOf(dom[noted]);
-      S.hint = { lines: [T('hintOnly', { x: 'A', v })], labels: [{ cell: noted, label: 'A' }], result: { cell: noted, removed: 0, value: v }, action: 'apply' };
+      S.marks = { labels: [{ cell: noted, label: 'A' }] };
+      S.hint = { lines: [T('hintOnly', { x: 'A', v })], result: { cell: noted, removed: 0, value: v }, action: 'apply' };
     } else {
-      const step = batch.length
-        ? { type: 'count', ...(batch.find(e => valueOf(dom[e.cell] & ~e.removed) >= 0) || batch[0]) }
-        : findWhatIf(P.board, dom);
-      if (!step) S.hint = { lines: [T('noHint')] };
-      else {
+      const step = nextStep(P.board, S.values, dom);
+      if (!step) {
+        S.marks = null;
+        S.hint = { lines: [T('noHint')] };
+      } else {
         const ex = explain(store.lang, step, dom);
-        S.hint = { lines: ex.lines, labels: ex.labels, result: ex.result, action: 'apply', list: step.type === 'whatif' };
+        S.marks = { labels: ex.labels };
+        S.hint = { lines: ex.lines, result: ex.result, action: 'apply', list: ex.lines.length > 2 };
       }
     }
   }
@@ -1791,9 +1853,9 @@ function applyHint() {
   if (!h || !h.action) return;
   snapshot();
   if (h.action === 'clearWrong') {
-    for (const i of S.wrong) S.values[i] = -1;
+    for (const i of S.marks.wrong) S.values[i] = -1;
   } else if (h.action === 'clearNotes') {
-    for (const i of S.wrong) S.notes[i] &= ~(1 << P.solution[i]);
+    for (const i of S.marks.wrong) S.notes[i] &= ~(1 << P.solution[i]);
   } else if (h.result.value >= 0) {
     S.values[h.result.cell] = h.result.value;
     S.notes[h.result.cell] = 0;
@@ -1814,13 +1876,14 @@ function titleOf(p) {
     const n = BOOK.puzzles.filter(x => x.level === p.levelId && x.id <= p.bookId).length;
     return `${T(levelKey(p.levelId))} ${n}`;
   }
-  if (p.date) return dateOf(p.date).toLocaleDateString(store.lang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-  return T('makeTitle');
+  // short enough to sit beside the clock on a phone
+  if (p.date) return dateOf(p.date).toLocaleDateString(store.lang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return T(levelKey(p.levelId));
 }
 
 function renderBar() {
   $('#title').textContent = titleOf(P);
-  $('#sub').textContent = `${P.board.h}×${P.board.w}` + (P.bookId ? '' : `, ${T(levelKey(P.levelId)).toLowerCase()}`);
+  $('#sub').textContent = `${P.board.h}×${P.board.w}` + (P.date ? `, ${T(levelKey(P.levelId)).toLowerCase()}` : '');
   $('#prev').disabled = !(P.bookId > 1);
   $('#next').disabled = P.bookId === BOOK.puzzles.length;
   $('#prev').setAttribute('aria-label', T('prev'));
@@ -1836,7 +1899,7 @@ function renderBoard(won = false) {
   svg.classList.toggle('won', won);
   svg.innerHTML = drawBoard(P.board, {
     values: S.values, givens: P.givens, notes: S.notes,
-    labels: S.hint && S.hint.labels, wrong: S.wrong,
+    labels: S.marks && S.marks.labels, dim: Boolean(S.hint), wrong: S.marks && S.marks.wrong,
     cursor: S.keys ? S.cursor : -1, assist: store.assist, range: store.retired ? 3 : 5, won,
   });
 }
@@ -1878,10 +1941,11 @@ function renderSay() {
       : h.lines.map(l => `<p>${esc(l)}</p>`).join('');
     html += '<div class="row">';
     if (h.action === 'apply') html += `<button class="solid" data-do="apply">${esc(T('apply'))}</button>`;
-    else if (h.action) html += `<button class="solid" data-do="apply">${esc(T(S.wrong.length === 1 ? 'clearWrongOne' : 'clearWrong'))}</button>`;
+    else if (h.action) html += `<button class="solid" data-do="apply">${esc(T(S.marks.wrong.length === 1 ? 'clearWrongOne' : 'clearWrong'))}</button>`;
     html += `<button class="quiet" data-do="close">${esc(T('dismiss'))}</button></div>`;
   } else if (S.solved) {
-    html = `<p class="big">${esc(T('solved'))}</p><p>${esc(T('solvedIn', { time: clockText() }))}</p>`;
+    html = `<p class="big">${esc(T('solved'))}</p><p>${esc(T('solvedIn', { time: clockText() }))}</p>` +
+      `<div class="row"><button class="solid" data-do="next">${esc(T('next'))}</button></div>`;
     if (!store.retired && !store.asked34) {
       html += `<p class="aside">${esc(T('retireAsk'))}</p>`;
       if (S.proof) html += `<p>${esc(T('retireProof'))}</p>`;
@@ -1889,7 +1953,6 @@ function renderSay() {
       if (!S.proof) html += `<button class="quiet" data-do="why">${esc(T('retireWhy'))}</button>`;
       html += `<button class="quiet" data-do="retire">${esc(T('retireDo'))}</button><button class="quiet" data-do="keep">${esc(T('retireKeep'))}</button></div>`;
     }
-    html += `<div class="row"><button class="solid" data-do="next">${esc(T('next'))}</button></div>`;
   }
   el.innerHTML = html;
   el.hidden = !html;
@@ -1897,14 +1960,19 @@ function renderSay() {
 }
 
 // Beside the board on a wide screen. On a phone a hint takes the place of the
-// number pad, so the words sit right under the board they talk about.
+// number pad, so the words sit right under the board they talk about; the
+// greeting goes above the board and hides nothing.
 const wide = window.matchMedia('(min-width: 861px)');
 function placeSay() {
   const el = $('#say');
+  const greeting = Boolean(S.hint && S.hint.welcome);
   if (wide.matches) {
-    if (el.parentElement !== $('.side')) $('.side').prepend(el);
+    if (el.parentElement !== $('.side') || el.previousElementSibling) $('.side').prepend(el);
+  } else if (greeting) {
+    if (el.nextElementSibling !== $('.bar')) $('.bar').before(el);
   } else if (el.previousElementSibling !== $('#board')) $('#board').after(el);
-  $('.stage').classList.toggle('covered', !wide.matches && Boolean(S.hint));
+  el.classList.toggle('greeting', greeting);
+  $('.stage').classList.toggle('covered', !wide.matches && Boolean(S.hint) && !greeting);
 }
 wide.addEventListener('change', placeSay);
 
@@ -1931,6 +1999,7 @@ function renderSide() {
     `<svg class="example" viewBox="0 0 300 300" role="img" aria-label="${esc(T('howExample'))}">${drawBoard(ex.board, { values: ex.givens, givens: null })}</svg>` +
     ['ruleMore', 'howExample', 'howPlay', 'howMarks', 'howNotes', 'howKeys'].map(k => `<p>${esc(T(k))}</p>`).join('');
   $('#daily').textContent = T('dailyTitle');
+  $('#daily-note').textContent = T('dailyNote');
   $('#make-title').textContent = T('makeTitle');
   $('#make-level-label').textContent = T('level');
   $('#make-size-label').textContent = T('size');
@@ -1997,14 +2066,16 @@ $('#board').addEventListener('pointerdown', ev => {
   const i = cellAt(ev);
   S.keys = false;
   if (i < 0) return;
+  ev.preventDefault(); // also keeps the browser from drawing a focus ring round the whole board
   S.cursor = i;
-  if (S.solved) return;
-  stroke = strokeFor(i);
-  if (!stroke) {
-    renderBoard();
+  if (S.hint) {
+    // the pad may be hidden behind the card, so the selected number is not one the player just chose
+    closeHint();
     return;
   }
-  ev.preventDefault();
+  if (S.solved) return;
+  stroke = strokeFor(i);
+  if (!stroke) return;
   $('#board').setPointerCapture(ev.pointerId);
   strokeLast = -1;
   strokeBefore = picture();
@@ -2096,6 +2167,7 @@ document.addEventListener('keydown', ev => {
   else if (k === 'y') redo();
   else if (k === 'h') hint();
   else if (k === 'escape' && S.hint) closeHint();
+  else if (k === 'enter' && S.hint && S.hint.action && !ev.target.closest('button, a')) applyHint();
   else return;
   ev.preventDefault();
 });
@@ -2104,13 +2176,13 @@ function toggleNotes() {
   S.notesMode = !S.notesMode;
   renderTools();
 }
+/** "Got it": put the card away. Its letters stay on the board until the next move. */
 function closeHint() {
   if (!store.welcomed) {
     store.welcomed = true;
     save();
   }
   S.hint = null;
-  S.wrong = null;
   renderBoard();
   renderSay();
 }
@@ -2200,7 +2272,10 @@ for (const b of document.querySelectorAll('[data-lang]')) {
     store.lang = b.dataset.lang;
     save();
     if (S.hint && S.hint.welcome) S.hint = welcome(); // say the greeting again in the new language
-    else if (S.hint) closeHint();
+    else {
+      S.hint = null; // a hint's sentences are in the old language: drop it and its marks
+      S.marks = null;
+    }
     renderAll();
   });
 }

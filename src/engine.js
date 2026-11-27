@@ -429,10 +429,12 @@ function newTrace(n) {
 }
 
 /**
- * Given a traced propagation that ended in a contradiction, keep only the
- * eliminations the contradiction actually rests on, in the order they happened.
+ * From a traced propagation, keep only the eliminations that a conclusion
+ * actually rests on, in the order they happened. The conclusion is given as
+ * `roots`, a list of [cell, value] eliminations; by default it is "the dead cell
+ * lost everything", for a propagation that ended in a contradiction.
  */
-function chainOf(board, start, trace) {
+function chainOf(board, start, trace, roots = null) {
   const { events, elimBy, dead } = trace;
   const needed = new Set();
   const stack = [];
@@ -451,7 +453,7 @@ function chainOf(board, start, trace) {
   };
   const decided = (x, v, before) => VALUES.every(u => u === v || lacks(x, u, before));
 
-  for (const u of VALUES) want(dead, u, events.length);
+  for (const [x, u] of roots || VALUES.map(u => [dead, u])) want(x, u, events.length);
   while (stack.length) {
     const e = stack.pop();
     const { kind, pivot, cell, v } = events[e];
@@ -474,32 +476,32 @@ function chainOf(board, start, trace) {
  * Every "what if" that counting refutes: assume a candidate, follow the
  * consequences, hit a contradiction. Each entry carries the chain of
  * eliminations the contradiction rests on.
+ *
+ * `full` matters when `dom` is not already at the counting fixpoint (a player
+ * who has not written down everything counting gives): the consequences are
+ * then followed from the whole board, so the chain is a complete argument
+ * from exactly what `dom` says and nothing more.
  */
-export function whatIfs(board, dom) {
+export function whatIfs(board, dom, full = false) {
   const out = [];
   for (const c of board.live) {
     if (valueOf(dom[c]) >= 0) continue;
     for (const v of VALUES) {
       if (!((dom[c] >> v) & 1)) continue;
-      const start = dom.slice();
-      start[c] = 1 << v;
-      const work = start.slice();
-      const trace = newTrace(board.n);
-      if (propagate(board, work, [c, ...board.nb[c]], trace)) continue;
-      const chain = chainOf(board, start, trace);
-      out.push({ type: 'whatif', cell: c, v, removed: 1 << v, chain, dead: trace.dead });
+      const w = refute(board, dom, c, v, full);
+      if (w) out.push(w);
     }
   }
   return out;
 }
 
 /** Assume cell = v and count: returns the refuting what-if step, or null if no contradiction. */
-function refute(board, dom, cell, v) {
+function refute(board, dom, cell, v, full = false) {
   const start = dom.slice();
   start[cell] = 1 << v;
   const work = start.slice();
   const trace = newTrace(board.n);
-  if (propagate(board, work, [cell, ...board.nb[cell]], trace)) return null;
+  if (propagate(board, work, full ? null : [cell, ...board.nb[cell]], trace)) return null;
   return { type: 'whatif', cell, v, removed: 1 << v, chain: chainOf(board, start, trace), dead: trace.dead };
 }
 
@@ -510,15 +512,15 @@ function refute(board, dom, cell, v) {
  * over a shorter one that did not, and a reviewer caught it showing a 36-step
  * chain where a 2-step one was available.)
  */
-export function findWhatIf(board, dom, maxChain = Infinity) {
+export function findWhatIf(board, dom, maxChain = Infinity, full = false) {
   let best = null;
   let bestGain = -1;
-  for (const w of whatIfs(board, dom)) {
+  for (const w of whatIfs(board, dom, full)) {
     if (w.chain.length > maxChain) continue;
     if (best && w.chain.length > best.chain.length) continue;
     const work = dom.slice();
     work[w.cell] &= ~w.removed;
-    propagate(board, work, [w.cell, ...board.nb[w.cell]]);
+    propagate(board, work, full ? null : [w.cell, ...board.nb[w.cell]]);
     let gain = 0;
     for (const i of board.live) if (valueOf(work[i]) >= 0 && valueOf(dom[i]) < 0) gain++;
     if (!best || w.chain.length < best.chain.length || gain > bestGain) {
@@ -637,15 +639,48 @@ export function deduce(board, givens, { maxChain = Infinity } = {}) {
 }
 
 /**
- * The next deduction from a partly filled grid (blanks are -1), or null when
- * nothing is left to deduce. Assumes the filled cells are correct.
+ * The next cell counting can settle, with the argument for it: the chain of
+ * eliminations, each justified by the ones before it, that leaves the cell one
+ * number. Of all the cells counting can settle, the one with the shortest
+ * chain. Null if counting settles nothing more.
+ */
+export function nextSettled(board, dom) {
+  const work = dom.slice();
+  const trace = newTrace(board.n);
+  if (!propagate(board, work, null, trace)) return null;
+  let best = null;
+  for (const i of board.live) {
+    const v = valueOf(work[i]);
+    if (v < 0 || valueOf(dom[i]) >= 0) continue;
+    const roots = VALUES.filter(u => u !== v && (dom[i] >> u) & 1).map(u => [i, u]);
+    const chain = chainOf(board, dom, trace, roots);
+    if (!best || chain.length < best.chain.length) best = { type: 'direct', cell: i, value: v, removed: dom[i] & ~(1 << v), chain };
+  }
+  return best;
+}
+
+/**
+ * A hint: the next thing to do from a partly filled grid (blanks are -1), with
+ * its whole argument, or null when nothing is left to deduce. `dom` may carry
+ * extra knowledge (a player's crossed-out candidates). Assumes what is filled
+ * in is correct.
+ *
+ *   {type: 'direct', cell, value, chain}   counting settles this cell
+ *   {type: 'whatif', cell, v, chain, dead} supposing cell = v leads to a contradiction
  */
 export function nextStep(board, values, dom = null) {
   dom = dom || domains(board, values);
-  const batch = available(board, dom);
-  if (batch.length) return { type: 'count', ...batch[0] };
-  if (board.live.every(i => valueOf(dom[i]) >= 0)) return null;
-  return findWhatIf(board, dom);
+  if (allDecided(board, dom)) return null;
+  const settled = nextSettled(board, dom);
+  if (settled) return settled;
+  // Counting settles nothing. Choose the supposition as a solver would, from
+  // everything counting already rules out (noted by the player or not), so that
+  // it is a real "what if" and not a counting step in disguise. Then retell it
+  // from only what the player can see, so the chain is complete in itself.
+  const known = dom.slice();
+  if (!propagate(board, known)) return null;
+  const pick = findWhatIf(board, known);
+  return pick && (refute(board, dom, pick.cell, pick.v, true) || pick);
 }
 
 // ---------------------------------------------------------------------------

@@ -82,12 +82,12 @@ test('deduce is sound on random puzzles: whenever it says solved, the exact solv
   assert.ok(solvedSome > 5);
 });
 
-test('nextStep gives the first available deduction from a partly filled grid', () => {
+test('nextStep settles a cell of a partly filled grid, with the true value', () => {
   const { board, givens } = parse(EASY);
   const step = nextStep(board, givens);
-  assert.equal(step.type, 'count');
+  assert.equal(step.type, 'direct');
   const sol = parse(EASY_SOLUTION).givens;
-  assert.equal((step.removed >> sol[step.cell]) & 1, 0);
+  assert.equal(step.value, sol[step.cell]);
 });
 
 test('nextStep returns null on a finished grid', () => {

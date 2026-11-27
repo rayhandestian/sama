@@ -117,3 +117,13 @@ test('labels can be shown without dimming the other cells', () => {
   assert.equal(count(svg, /class="badge"/g), 1);
   assert.equal(count(svg, /class="dim"/g), 0);
 });
+
+test('a lying number turns its own disc red but leaves its joins in the number\'s colour', async () => {
+  const { COLORS } = await import('../src/draw.js');
+  const { board, givens } = parse('00/..');
+  const svg = drawBoard(board, { values: givens, givens });
+  const discs = [...svg.matchAll(/class="disc "[^>]*fill="([^"]+)"/g)].map(m => m[1]);
+  const arms = [...svg.matchAll(/class="arm "[^>]*fill="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(discs, [COLORS.red, COLORS.red]);
+  assert.deepEqual(arms, [COLORS.ink, COLORS.ink]);
+});

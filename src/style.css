@@ -56,6 +56,7 @@ p { margin: 0; }
 .nav:disabled { opacity: 0.35; }
 
 #board { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; border-radius: 6px; }
+#board:focus:not(:focus-visible) { outline: none; }
 #board text { pointer-events: none; }
 
 .pad { display: grid; grid-template-columns: repeat(var(--keys, 6), minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
@@ -72,6 +73,7 @@ p { margin: 0; }
 
 .say { padding: 16px 18px; border-radius: 16px; background: var(--paper); color: var(--ink); }
 .stage .say { margin-top: 14px; }
+.stage .say.greeting { margin: 0 0 14px; }
 .stage.covered .pad, .stage.covered .tools { display: none; }
 .say p + p, .say ol + p { margin-top: 8px; }
 .say ol { margin: 0; padding-left: 1.3em; }
@@ -107,6 +109,7 @@ p { margin: 0; }
 .chip[aria-current="true"] { outline: 3px solid var(--paper); outline-offset: 3px; }
 
 .more { display: grid; gap: 14px; justify-items: start; }
+.more .note { margin-top: 6px; font-size: 13px; color: var(--soft); }
 .make { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .make label { display: grid; gap: 4px; font-size: 13px; color: var(--soft); }
 .make select { appearance: none; -webkit-appearance: none; border: 0; border-radius: 10px; padding: 9px 30px 9px 12px; font-weight: 700; font-size: 14px; color: var(--ink); background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%230E1330' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center / 11px; }
@@ -131,7 +134,8 @@ p { margin: 0; }
 @media (max-width: 860px) {
   .play { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .stage { max-width: 540px; width: 100%; margin: 0 auto; }
-  .rule { margin: 16px 0 16px; }
+  .rule { margin: 12px 0 12px; font-size: clamp(21px, 5.6vw, 34px); }
+  .page { padding-top: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #board.won .tok { animation: none; }

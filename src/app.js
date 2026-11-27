@@ -1,6 +1,6 @@
 // The page. Everything about the puzzle itself lives in engine.js; this file is
 // input, drawing, progress and words.
-import { parse, format, isSama, domains, available, findWhatIf, valueOf } from './engine.js';
+import { parse, format, isSama, domains, nextStep, valueOf } from './engine.js';
 import { LEVELS, craftAny } from './levels.js';
 import { t, explain } from './words.js';
 import { drawBoard, COLORS } from './draw.js';
@@ -140,7 +140,7 @@ let brush = 2;
 let ticker = 0;
 
 function welcome() {
-  return { welcome: true, lines: [T('ruleMore'), T('howPlay')] };
+  return { welcome: true, lines: [T('ruleMore')] }; // short enough that board and number pad stay on a phone's screen
 }
 
 function open(key) {
@@ -150,7 +150,7 @@ function open(key) {
   P = p;
   S = {
     values: p.givens.slice(), notes: new Uint8Array(p.board.n), undo: [], redo: [],
-    notesMode: false, cursor: -1, keys: false, hint: null, wrong: null,
+    notesMode: false, cursor: -1, keys: false, hint: null, marks: null,
     ms: 0, running: false, since: 0, solved: false, proof: false,
   };
   const text = format(p.board, p.givens);
@@ -171,10 +171,7 @@ function open(key) {
     } else delete store.progress[p.key];
   }
   if (brush !== 'erase' && brush > 2 && store.retired) brush = 2;
-  if (!Object.keys(store.progress).length && !store.welcomed) {
-    S.hint = welcome();
-    $('.how').open = window.matchMedia('(min-width: 861px)').matches;
-  }
+  if (!Object.keys(store.progress).length && !store.welcomed) S.hint = welcome();
   tab = p.levelId;
   store.last = p.key;
   save();
@@ -188,6 +185,7 @@ function open(key) {
   clearInterval(ticker);
   ticker = setInterval(tick, 1000);
   renderAll();
+  window.scrollTo({ top: 0 }); // whichever link brought us here, show the board
 }
 
 /** Go to a puzzle the way a link would, so the browser's Back button comes back. */
@@ -286,7 +284,7 @@ function strokeFor(i) {
 function changed() {
   store.welcomed = true;
   S.hint = null;
-  S.wrong = null;
+  S.marks = null;
   startClock();
   if (P.board.live.every(i => S.values[i] >= 0) && isSama(P.board, S.values)) {
     stopClock();
@@ -309,28 +307,29 @@ function hint() {
   const badNotes = blanks.filter(i => (S.notes[i] >> P.solution[i]) & 1);
   if (wrong.length) {
     // a hint built on a wrong number would be nonsense: point the mistakes out first
-    S.wrong = wrong;
+    S.marks = { wrong };
     S.hint = { lines: [wrong.length === 1 ? T('wrongOne') : T('wrongMany', { n: wrong.length })], action: 'clearWrong' };
   } else if (badNotes.length) {
-    S.wrong = badNotes;
+    S.marks = { wrong: badNotes };
     S.hint = { lines: [badNotes.length === 1 ? T('wrongNoteOne') : T('wrongNoteMany', { n: badNotes.length })], action: 'clearNotes' };
   } else {
     const dom = domains(P.board, S.values);
-    for (const i of blanks) dom[i] &= ~(S.notes[i] & 7); // build on what the player has already ruled out
+    for (const i of blanks) dom[i] &= ~(S.notes[i] & 7); // build on what the player has already crossed out
     const noted = blanks.find(i => valueOf(dom[i]) >= 0);
-    const batch = noted === undefined ? available(P.board, dom) : [];
     if (noted !== undefined) {
-      // the player's own notes leave one number here; nothing more to deduce, just write it in
+      // the player's own cross-outs leave one number here: nothing to deduce, just write it in
       const v = valueOf(dom[noted]);
-      S.hint = { lines: [T('hintOnly', { x: 'A', v })], labels: [{ cell: noted, label: 'A' }], result: { cell: noted, removed: 0, value: v }, action: 'apply' };
+      S.marks = { labels: [{ cell: noted, label: 'A' }] };
+      S.hint = { lines: [T('hintOnly', { x: 'A', v })], result: { cell: noted, removed: 0, value: v }, action: 'apply' };
     } else {
-      const step = batch.length
-        ? { type: 'count', ...(batch.find(e => valueOf(dom[e.cell] & ~e.removed) >= 0) || batch[0]) }
-        : findWhatIf(P.board, dom);
-      if (!step) S.hint = { lines: [T('noHint')] };
-      else {
+      const step = nextStep(P.board, S.values, dom);
+      if (!step) {
+        S.marks = null;
+        S.hint = { lines: [T('noHint')] };
+      } else {
         const ex = explain(store.lang, step, dom);
-        S.hint = { lines: ex.lines, labels: ex.labels, result: ex.result, action: 'apply', list: step.type === 'whatif' };
+        S.marks = { labels: ex.labels };
+        S.hint = { lines: ex.lines, result: ex.result, action: 'apply', list: ex.lines.length > 2 };
       }
     }
   }
@@ -344,9 +343,9 @@ function applyHint() {
   if (!h || !h.action) return;
   snapshot();
   if (h.action === 'clearWrong') {
-    for (const i of S.wrong) S.values[i] = -1;
+    for (const i of S.marks.wrong) S.values[i] = -1;
   } else if (h.action === 'clearNotes') {
-    for (const i of S.wrong) S.notes[i] &= ~(1 << P.solution[i]);
+    for (const i of S.marks.wrong) S.notes[i] &= ~(1 << P.solution[i]);
   } else if (h.result.value >= 0) {
     S.values[h.result.cell] = h.result.value;
     S.notes[h.result.cell] = 0;
@@ -367,13 +366,14 @@ function titleOf(p) {
     const n = BOOK.puzzles.filter(x => x.level === p.levelId && x.id <= p.bookId).length;
     return `${T(levelKey(p.levelId))} ${n}`;
   }
-  if (p.date) return dateOf(p.date).toLocaleDateString(store.lang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-  return T('makeTitle');
+  // short enough to sit beside the clock on a phone
+  if (p.date) return dateOf(p.date).toLocaleDateString(store.lang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return T(levelKey(p.levelId));
 }
 
 function renderBar() {
   $('#title').textContent = titleOf(P);
-  $('#sub').textContent = `${P.board.h}×${P.board.w}` + (P.bookId ? '' : `, ${T(levelKey(P.levelId)).toLowerCase()}`);
+  $('#sub').textContent = `${P.board.h}×${P.board.w}` + (P.date ? `, ${T(levelKey(P.levelId)).toLowerCase()}` : '');
   $('#prev').disabled = !(P.bookId > 1);
   $('#next').disabled = P.bookId === BOOK.puzzles.length;
   $('#prev').setAttribute('aria-label', T('prev'));
@@ -389,7 +389,7 @@ function renderBoard(won = false) {
   svg.classList.toggle('won', won);
   svg.innerHTML = drawBoard(P.board, {
     values: S.values, givens: P.givens, notes: S.notes,
-    labels: S.hint && S.hint.labels, wrong: S.wrong,
+    labels: S.marks && S.marks.labels, dim: Boolean(S.hint), wrong: S.marks && S.marks.wrong,
     cursor: S.keys ? S.cursor : -1, assist: store.assist, range: store.retired ? 3 : 5, won,
   });
 }
@@ -431,10 +431,11 @@ function renderSay() {
       : h.lines.map(l => `<p>${esc(l)}</p>`).join('');
     html += '<div class="row">';
     if (h.action === 'apply') html += `<button class="solid" data-do="apply">${esc(T('apply'))}</button>`;
-    else if (h.action) html += `<button class="solid" data-do="apply">${esc(T(S.wrong.length === 1 ? 'clearWrongOne' : 'clearWrong'))}</button>`;
+    else if (h.action) html += `<button class="solid" data-do="apply">${esc(T(S.marks.wrong.length === 1 ? 'clearWrongOne' : 'clearWrong'))}</button>`;
     html += `<button class="quiet" data-do="close">${esc(T('dismiss'))}</button></div>`;
   } else if (S.solved) {
-    html = `<p class="big">${esc(T('solved'))}</p><p>${esc(T('solvedIn', { time: clockText() }))}</p>`;
+    html = `<p class="big">${esc(T('solved'))}</p><p>${esc(T('solvedIn', { time: clockText() }))}</p>` +
+      `<div class="row"><button class="solid" data-do="next">${esc(T('next'))}</button></div>`;
     if (!store.retired && !store.asked34) {
       html += `<p class="aside">${esc(T('retireAsk'))}</p>`;
       if (S.proof) html += `<p>${esc(T('retireProof'))}</p>`;
@@ -442,7 +443,6 @@ function renderSay() {
       if (!S.proof) html += `<button class="quiet" data-do="why">${esc(T('retireWhy'))}</button>`;
       html += `<button class="quiet" data-do="retire">${esc(T('retireDo'))}</button><button class="quiet" data-do="keep">${esc(T('retireKeep'))}</button></div>`;
     }
-    html += `<div class="row"><button class="solid" data-do="next">${esc(T('next'))}</button></div>`;
   }
   el.innerHTML = html;
   el.hidden = !html;
@@ -450,14 +450,19 @@ function renderSay() {
 }
 
 // Beside the board on a wide screen. On a phone a hint takes the place of the
-// number pad, so the words sit right under the board they talk about.
+// number pad, so the words sit right under the board they talk about; the
+// greeting goes above the board and hides nothing.
 const wide = window.matchMedia('(min-width: 861px)');
 function placeSay() {
   const el = $('#say');
+  const greeting = Boolean(S.hint && S.hint.welcome);
   if (wide.matches) {
-    if (el.parentElement !== $('.side')) $('.side').prepend(el);
+    if (el.parentElement !== $('.side') || el.previousElementSibling) $('.side').prepend(el);
+  } else if (greeting) {
+    if (el.nextElementSibling !== $('.bar')) $('.bar').before(el);
   } else if (el.previousElementSibling !== $('#board')) $('#board').after(el);
-  $('.stage').classList.toggle('covered', !wide.matches && Boolean(S.hint));
+  el.classList.toggle('greeting', greeting);
+  $('.stage').classList.toggle('covered', !wide.matches && Boolean(S.hint) && !greeting);
 }
 wide.addEventListener('change', placeSay);
 
@@ -484,6 +489,7 @@ function renderSide() {
     `<svg class="example" viewBox="0 0 300 300" role="img" aria-label="${esc(T('howExample'))}">${drawBoard(ex.board, { values: ex.givens, givens: null })}</svg>` +
     ['ruleMore', 'howExample', 'howPlay', 'howMarks', 'howNotes', 'howKeys'].map(k => `<p>${esc(T(k))}</p>`).join('');
   $('#daily').textContent = T('dailyTitle');
+  $('#daily-note').textContent = T('dailyNote');
   $('#make-title').textContent = T('makeTitle');
   $('#make-level-label').textContent = T('level');
   $('#make-size-label').textContent = T('size');
@@ -550,14 +556,16 @@ $('#board').addEventListener('pointerdown', ev => {
   const i = cellAt(ev);
   S.keys = false;
   if (i < 0) return;
+  ev.preventDefault(); // also keeps the browser from drawing a focus ring round the whole board
   S.cursor = i;
-  if (S.solved) return;
-  stroke = strokeFor(i);
-  if (!stroke) {
-    renderBoard();
+  if (S.hint) {
+    // the pad may be hidden behind the card, so the selected number is not one the player just chose
+    closeHint();
     return;
   }
-  ev.preventDefault();
+  if (S.solved) return;
+  stroke = strokeFor(i);
+  if (!stroke) return;
   $('#board').setPointerCapture(ev.pointerId);
   strokeLast = -1;
   strokeBefore = picture();
@@ -649,6 +657,7 @@ document.addEventListener('keydown', ev => {
   else if (k === 'y') redo();
   else if (k === 'h') hint();
   else if (k === 'escape' && S.hint) closeHint();
+  else if (k === 'enter' && S.hint && S.hint.action && !ev.target.closest('button, a')) applyHint();
   else return;
   ev.preventDefault();
 });
@@ -657,13 +666,13 @@ function toggleNotes() {
   S.notesMode = !S.notesMode;
   renderTools();
 }
+/** "Got it": put the card away. Its letters stay on the board until the next move. */
 function closeHint() {
   if (!store.welcomed) {
     store.welcomed = true;
     save();
   }
   S.hint = null;
-  S.wrong = null;
   renderBoard();
   renderSay();
 }
@@ -753,7 +762,10 @@ for (const b of document.querySelectorAll('[data-lang]')) {
     store.lang = b.dataset.lang;
     save();
     if (S.hint && S.hint.welcome) S.hint = welcome(); // say the greeting again in the new language
-    else if (S.hint) closeHint();
+    else {
+      S.hint = null; // a hint's sentences are in the old language: drop it and its marks
+      S.marks = null;
+    }
     renderAll();
   });
 }

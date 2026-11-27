@@ -6,7 +6,8 @@
 // when its joins equal its value, so:
 //   solid   the count is right as things stand
 //   hollow  not enough joins yet
-//   red     too many joins, or not enough room left to get there
+//   red     too many joins, or not enough room left to get there (the disc only:
+//           the joins keep their colour, so the shape stays readable)
 
 export const COLORS = {
   page: '#1F2F9E',
@@ -24,6 +25,7 @@ const CELL = 100; // one cell in drawing units
 const INSET = 3; // gap between tiles
 const R = 29; // disc radius, and half the width of a join
 const WALL = 9; // thickness of a hollow number's outline
+const OVER = 2; // shapes of one colour overlap by this much, so no hairline shows where they meet
 const FONT = "'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif";
 
 /** 'blank' | 'true' | 'hungry' | 'liar' for one cell of a partly filled grid. */
@@ -73,26 +75,28 @@ export function drawBoard(board, { values, givens, notes = null, labels = null, 
     const cy = y + CELL / 2;
     if (v < 0) {
       if (notes && notes[i]) {
-        // numbers ruled out, each struck through
+        // numbers crossed out, each struck through
         const out = [];
         for (let u = 0; u < range; u++) if ((notes[i] >> u) & 1) out.push(u);
+        const size = out.length > 3 ? 21 : 29;
+        const step = out.length > 3 ? 18 : 27;
         out.forEach((u, k) => {
-          const nx = cx + (k - (out.length - 1) / 2) * 21;
-          tops.push(`<text class="note" x="${nx}" y="${cy}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="22" font-weight="700" fill="${COLORS.ink}" fill-opacity=".45">${u}</text>` +
-            `<path class="strike" d="M${nx - 8} ${cy + 10} L${nx + 8} ${cy - 10}" stroke="${COLORS.red}" stroke-width="3" stroke-linecap="round" stroke-opacity=".75"/>`);
+          const nx = cx + (k - (out.length - 1) / 2) * step;
+          tops.push(`<text class="note" x="${nx}" y="${cy}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="${size}" font-weight="700" fill="${COLORS.ink}" fill-opacity=".62">${u}</text>` +
+            `<path class="strike" d="M${nx - size * 0.36} ${cy + size * 0.42} L${nx + size * 0.36} ${cy - size * 0.42}" stroke="${COLORS.red}" stroke-width="3.6" stroke-linecap="round"/>`);
         });
       }
       continue;
     }
     const state = assist ? cellState(board, values, i) : 'true';
-    const color = state === 'liar' ? COLORS.red : TOKEN[v];
+    const color = TOKEN[v];
     const hollow = state === 'hungry';
     const arms = [];
     for (const j of board.nb[i]) {
       if (values[j] !== v) continue;
       const d = j - i;
       // from the centre to just past the shared edge, so neighbouring arms overlap by a hair
-      const reach = CELL / 2 + 0.5;
+      const reach = CELL / 2 + OVER;
       const rect = (half, cls, fill) => {
         const [ax, ay, aw, ah] =
           d === 1 ? [cx, cy - half, reach, 2 * half]
@@ -109,11 +113,11 @@ export function drawBoard(board, { values, givens, notes = null, labels = null, 
     const r0 = (i / w) | 0;
     const c0 = i % w;
     if (r0 + 1 < board.h && c0 + 1 < w && values[i + 1] === v && values[i + w] === v && values[i + w + 1] === v) {
-      const side = CELL - 2 * R + 1;
-      arms.push(`<rect class="fill" x="${cx + R - 0.5}" y="${cy + R - 0.5}" width="${side}" height="${side}" fill="${color}"/>`);
+      const side = CELL - 2 * R + 2 * OVER;
+      arms.push(`<rect class="fill" x="${cx + R - OVER}" y="${cy + R - OVER}" width="${side}" height="${side}" fill="${color}"/>`);
     }
     const delay = won ? ` style="--d:${(((i / w) | 0) + (i % w)) * 40}ms"` : '';
-    out.push(`<g class="tok s-${assist ? state : 'plain'} v${v}"${delay}>${arms.join('')}<circle class="disc " cx="${cx}" cy="${cy}" r="${R}" fill="${color}"/></g>`);
+    out.push(`<g class="tok s-${assist ? state : 'plain'} v${v}"${delay}>${arms.join('')}<circle class="disc " cx="${cx}" cy="${cy}" r="${R}" fill="${state === 'liar' ? COLORS.red : color}"/></g>`);
     if (hollow) cores.push(`<circle class="core" cx="${cx}" cy="${cy}" r="${R - WALL}" fill="${COLORS.paper}"/>`);
     const light = hollow || (state !== 'liar' && v === 1);
     tops.push(`<text class="num" x="${cx}" y="${cy}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="34" font-weight="800" fill="${light ? COLORS.ink : '#fff'}">${v}</text>`);
@@ -135,7 +139,7 @@ export function drawBoard(board, { values, givens, notes = null, labels = null, 
     }
     for (const { cell, label } of labels) {
       const [x, y] = xy(cell);
-      out.push(`<g class="badge"><circle cx="${x + 20}" cy="${y + 20}" r="15" fill="${COLORS.ink}" stroke="${COLORS.paper}" stroke-width="3"/><text x="${x + 20}" y="${y + 20}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="${label.length > 1 ? 12.5 : 17}" font-weight="800" fill="#fff">${label}</text></g>`);
+      out.push(`<g class="badge"><circle cx="${x + 21}" cy="${y + 21}" r="18" fill="${COLORS.ink}" stroke="${COLORS.paper}" stroke-width="3"/><text x="${x + 21}" y="${y + 21}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="${label.length > 1 ? 15 : 21}" font-weight="800" fill="#fff">${label}</text></g>`);
     }
   }
   if (cursor >= 0 && !board.hole[cursor]) {

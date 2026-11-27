@@ -114,6 +114,20 @@ Another instance was told to break the project, with read-only access to the cod
 
 Each of these has a test now. I ran the new browser checks against the old build and watched the first six fail, at which point the old page's behaviour derailed the script; for the rest I am relying on the reviewer's own reproductions. What I did not fix: generating a Fiendish 12×12 puzzle can still freeze the page for a few seconds the first time (it is remembered after that), and "Start over" on a solved puzzle removes its tick without asking.
 
+### A first-time visitor
+
+The last instance was told not to read any code or documentation, and to use the page the way a newcomer would: through screenshots of a phone-sized browser, tapping, looking, tapping again. It solved three puzzles and said it would keep playing, then listed what would have put a real person off.
+
+- **Picking a puzzle from the list did not show it.** The page stayed scrolled at the list with a ring round the tile. Every way of opening a puzzle now brings the board into view.
+- **"Notes" did the opposite of what the word suggests.** It tried to note the numbers a cell *could* be and got them struck out. The button is now called "Cross out", and the marks are bigger.
+- **The hint card got in the way of acting on the hint.** On a phone the card replaces the number pad; it tapped the cell the hint named, got whatever number happened to be selected, and the hint vanished. Now a tap on the board while a card is up only puts the card away, and the letters stay on the board until the next move.
+- **Hints dribbled.** At a stuck point on a hard puzzle the first four hints were all "this is not 2" for things it already knew, and the first number arrived on the eighth. A hint now settles a cell whenever counting can settle one, and gives the whole argument for it: every elimination the conclusion rests on, in order. A what-if is offered only when counting settles nothing, it is always a real supposition, and its chain starts from what is on the player's screen and nothing else.
+- On a phone the "Next puzzle" button after a first solve was a seven-pixel sliver below the question about 3 and 4; the greeting hid the number pad; long titles were cut off; a tap on a given cell drew a ring round the whole board; a lying number inside a loop was drawn as a jagged red patch. All fixed.
+- It did not know "partner" or "no room to spare", which my hints used without explaining. The hints now talk only about numbers and neighbours.
+- In Indonesian, my button for putting 3 and 4 away said "Simpan", which reads as "keep". It is now "Sembunyikan". Several other phrases were stiff and are replaced with its suggestions.
+
+Things it liked: the rule is graspable from one sentence, and "the hollow, solid and red feedback taught itself in two taps".
+
 ### What these checks cannot tell you
 
 Whether a person enjoys it. Whether the hard levels are hard for people in the way the solver thinks. Whether someone published this rule in a puzzle magazine thirty years ago.
