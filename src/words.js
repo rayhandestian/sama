@@ -28,8 +28,8 @@ export const STRINGS = {
     hard: 'Hard',
     fiendish: 'Fiendish',
     minimal: 'Minimal',
-    gentleBlurb: 'Counting is enough, and there is always more than one place to look.',
-    steadyBlurb: 'Counting is enough, but no given is spare.',
+    gentleBlurb: 'Counting is enough, and there is never only one thing to find.',
+    steadyBlurb: 'Counting is enough, but the givens are fewer and the next step can hide.',
     trickyBlurb: 'Now and then you must look one move ahead.',
     hardBlurb: 'Look two or three moves ahead.',
     fiendishBlurb: 'Long chains of consequence.',
@@ -49,7 +49,11 @@ export const STRINGS = {
     doneOf: '{done} of {total} solved',
     wrongOne: 'One of your numbers cannot be right. It is outlined.',
     wrongMany: '{n} of your numbers cannot be right. They are outlined.',
+    wrongNoteOne: 'One of your notes strikes out the right number. Its cell is outlined.',
+    wrongNoteMany: '{n} of your notes strike out the right number. Their cells are outlined.',
     clearWrong: 'Clear them',
+    clearWrongOne: 'Clear it',
+    hintOnly: 'Your notes leave only {v} for {x}.',
     noHint: 'Nothing is left to work out.',
     hintLeaves: 'That leaves {v}.',
     hintSo: 'So {x} is {v}.',
@@ -115,8 +119,8 @@ export const STRINGS = {
     hard: 'Sulit',
     fiendish: 'Ganas',
     minimal: 'Minimal',
-    gentleBlurb: 'Cukup dengan menghitung, dan selalu ada lebih dari satu tempat untuk dilihat.',
-    steadyBlurb: 'Cukup dengan menghitung, tetapi tidak ada angka awal yang berlebih.',
+    gentleBlurb: 'Cukup dengan menghitung, dan tidak pernah hanya ada satu hal yang bisa ditemukan.',
+    steadyBlurb: 'Cukup dengan menghitung, tetapi angka awalnya lebih sedikit dan langkah berikutnya bisa tersembunyi.',
     trickyBlurb: 'Sesekali perlu melihat satu langkah ke depan.',
     hardBlurb: 'Lihat dua atau tiga langkah ke depan.',
     fiendishBlurb: 'Rantai akibat yang panjang.',
@@ -136,7 +140,11 @@ export const STRINGS = {
     doneOf: '{done} dari {total} selesai',
     wrongOne: 'Satu angkamu tidak mungkin benar. Angka itu ditandai.',
     wrongMany: '{n} angkamu tidak mungkin benar. Semuanya ditandai.',
-    clearWrong: 'Kosongkan',
+    wrongNoteOne: 'Salah satu catatanmu mencoret angka yang benar. Petaknya ditandai.',
+    wrongNoteMany: '{n} catatanmu mencoret angka yang benar. Petak-petaknya ditandai.',
+    clearWrong: 'Hapus semuanya',
+    clearWrongOne: 'Hapus',
+    hintOnly: 'Catatanmu hanya menyisakan {v} untuk {x}.',
     noHint: 'Tidak ada lagi yang perlu dicari.',
     hintLeaves: 'Tinggal {v}.',
     hintSo: 'Jadi {x} adalah {v}.',
@@ -199,7 +207,8 @@ export function explain(lang, step, dom) {
   const name = cell => {
     let l = labels.find(x => x.cell === cell);
     if (!l) {
-      l = { cell, label: String.fromCharCode(65 + labels.length) };
+      const k = labels.length; // A..Z, then AA, AB, ...
+      l = { cell, label: (k < 26 ? '' : String.fromCharCode(64 + Math.floor(k / 26))) + String.fromCharCode(65 + (k % 26)) };
       labels.push(l);
     }
     return l.label;
@@ -220,12 +229,13 @@ export function explain(lang, step, dom) {
       const p = ev.kind === 'full' || ev.kind === 'need' ? name(ev.pivot) : null;
       const s = t(lang, 'c' + cap(ev.kind) + ev.v, { p, x: name(ev.cell) });
       // a sentence may open with a cell's letter; keep that capital
-      let line = t(lang, 'then', { s: /^[A-Z] /.test(s) ? s : s[0].toLowerCase() + s.slice(1) });
+      let line = t(lang, 'then', { s: /^[A-Z]{1,2} /.test(s) ? s : s[0].toLowerCase() + s.slice(1) });
       d[ev.cell] &= ~ev.removed;
       if (valueOf(d[ev.cell]) >= 0 && ev.kind !== 'need') line += ' ' + t(lang, 'hintSo', { x: name(ev.cell), v: valueOf(d[ev.cell]) });
       lines.push(line);
     }
     lines.push(t(lang, step.dead === step.cell ? 'hintDeadSelf' : 'hintDead', { d: name(step.dead), a: name(step.cell), v: step.v }));
+    if (result.value >= 0) lines.push(t(lang, 'hintLeaves', { v: result.value }));
   }
   return { labels, lines, result };
 }

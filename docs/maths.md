@@ -42,7 +42,7 @@ On a rectangle with an odd number of cells there is exactly one more 0 on the co
 
 *Proof.* Two 0s cannot be neighbours, so the window has at most two 0s, and if two then on a diagonal. With no 0 the window is four 1s, each touching two 1s. With one 0, the 1 diagonally opposite touches two 1s. With two 0s on a diagonal the two 1s do not touch each other, and each finds its partner outside the window. ∎
 
-So regions without 2s are never more than a cell or two thick, and loops fill most of any grid. In the grids counted below, a little over half of all cells are 2s.
+So a patch of board with no 2 in it is a strict alternation of 0s and 1s, in which no 1 has its partner. A whole pair never fits inside such a patch: every 2×2 window that covers a pair also holds a 2. Patches without 2s can still be several cells wide (there is a 7×7 grid with a 3×3 one), and I first wrote here that they could not; a reviewer found the counterexample. Averaged over all 7×7 grids, 56% of cells hold a 2.
 
 ## 3. Every rectangle has a grid; not every board does
 
@@ -69,7 +69,7 @@ Now cut a rectangle out of the plane so that no domino or block is cut in two. F
     .
 ```
 
-The stub and the two ends each have one neighbour, and they cannot all be satisfied. Every board of five cells or fewer has a grid (`test/maths.test.js`). I do not have a description of which boards have one.
+The stub and the two ends each have one neighbour, and they cannot all be satisfied. Every board of five cells or fewer has a grid (`test/maths.test.js`). Up to turning and flipping, 5 of the 35 six-cell boards have none, 5 of the 108 seven-cell boards, and 9 of the 369 eight-cell boards. I do not have a description of which boards have one.
 
 ## 4. How many grids
 
@@ -92,7 +92,7 @@ Counted by a cell-by-cell transfer method (`math/count.cpp`): scan the board in 
 | 13 | 198 666 797 182 035 |
 | 14 | 38 986 534 007 733 751 |
 
-Status: **computed**. Three programs written separately agree where they overlap: the C++ counter (all of the above), a Python counter that allows every number from 0 to 4 (`audit/count.py`, checked to 9×9 by `audit/audit.py`), and a SAT enumeration that also allows 0 to 4 (`audit/sat.py`, to 7×7). The JavaScript engine's own solver agrees to 6×6 (`test/solve.test.js`). A further instance of the model, given only the definition, was asked to recount from scratch; its numbers are in [making-of.md](making-of.md).
+Status: **computed**. Three programs written separately agree where they overlap: the C++ counter (all of the above), a Python counter that allows every number from 0 to 4 (`audit/count.py`, checked to 9×9 by `audit/audit.py`), and a SAT enumeration that also allows 0 to 4 (`audit/sat.py`, to 7×7). The JavaScript engine's own solver agrees to 6×6 (`test/solve.test.js`). A further instance of the model, given only the definition and none of my numbers, recounted everything up to 12×12 with five programs of its own, including a pure brute force over all 5¹⁶ fillings of the 4×4 board. It got the same numbers ([making-of.md](making-of.md#independent-checks)).
 
 A web search for the sequence 1, 1, 5, 21, 193, 746, 13302 found nothing. That is weak evidence that it is new: I could not query the OEIS directly from where this was written.
 
@@ -104,10 +104,10 @@ Rectangles up to 12×12 are in `math/counts.json`.
 
 For a fixed number of rows the counts obey a linear recurrence. `math/narrow.py` finds the shortest one by Berlekamp–Massey and then checks it on exact values well beyond the terms used to find it. Status: **computed**; the recurrences are found and checked, not derived.
 
-- **1×n: 1, 1, 2, 1, 1, 2, …** (period 3). A row is a string of 0s and dominoes in which no two 0s and no two dominoes are adjacent, so they alternate, and the only freedom is which comes first. **Proved**, by that sentence.
-- **2×n: 1, 1, 2, 1, 1, 2, …**, the same. Here a column is either a vertical domino or half of a 2×2 block, two dominoes cannot be adjacent and two blocks cannot be adjacent. Trade vertical domino for 0 and block for horizontal domino and you have the 1×n grids again. **Proved**, likewise.
-- **3×n: 2, 2, 5, 7, 14, 25, 35, 56, 107, 173, 284, 491, …** with c(n) = 2c(n−3) + 2c(n−4) + 2c(n−5) + 4c(n−6) − c(n−9), checked to n = 90.
-- **4×n: 1, 1, 7, 21, 48, 118, 222, 527, 1370, …** with a recurrence of order 27, checked to n = 100.
+- **1×n: 1, 1, 2, 1, 1, 2, …** (period 3). A row is a string of 0s and dominoes in which no two 0s and no two dominoes are adjacent, so they alternate. The length then decides the ends: two ways when 3 divides n (start with either), one way otherwise. **Proved**, by those two sentences.
+- **2×n: 1, 1, 2, 1, 1, 2, …**, the same. **Proved**, as follows. First, the 2s. They form loops with no chords, and on a board two rows high the only such loop is the 2×2 block (a longer loop would run round a 2×k block with k ≥ 3 and its middle columns would be chords). So wherever a column holds a 2, it holds two, and columns of 2s come in adjacent pairs. Next, a column with no 2. Its two cells are neighbours, so they are not both 0. Suppose one is 0 and the other 1, say 0 above 1. The 1 needs a partner beside it in the bottom row; look at the cell above that partner. It touches a 0, so it is not 0; it touches a 1 that already has its partner, so it is not 1; so it is 2, sitting in a column whose other cell is 1, which we have just ruled out. Hence a column with no 2 is two 1s, partners of each other. So every column is a vertical pair or half of a block; two pairs cannot be adjacent (a 1 would have two partners) and two blocks cannot be adjacent (a 2 would touch three). Trade vertical pair for 0 and block for horizontal pair and you have exactly the 1×n grids.
+- **3×n: 2, 2, 5, 7, 14, 25, 35, 56, 107, 173, 284, 491, …** with c(n) = 2c(n−3) + 2c(n−4) + 2c(n−5) + 4c(n−6) − c(n−9) for n ≥ 12, checked to n = 90. (It fails for n = 10 and 11: the first terms do not follow the pattern.)
+- **4×n: 1, 1, 7, 21, 48, 118, 222, 527, 1370, …** with a recurrence reaching back 27 terms, valid from n = 30, checked to n = 100.
 
 ## 5. The fewest givens
 

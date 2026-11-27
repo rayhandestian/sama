@@ -135,7 +135,7 @@ export function drawBoard(board, { values, givens, notes = null, labels = null, 
     }
     for (const { cell, label } of labels) {
       const [x, y] = xy(cell);
-      out.push(`<g class="badge"><circle cx="${x + 20}" cy="${y + 20}" r="15" fill="${COLORS.ink}" stroke="${COLORS.paper}" stroke-width="3"/><text x="${x + 20}" y="${y + 20}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="17" font-weight="800" fill="#fff">${label}</text></g>`);
+      out.push(`<g class="badge"><circle cx="${x + 20}" cy="${y + 20}" r="15" fill="${COLORS.ink}" stroke="${COLORS.paper}" stroke-width="3"/><text x="${x + 20}" y="${y + 20}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="${label.length > 1 ? 12.5 : 17}" font-weight="800" fill="#fff">${label}</text></g>`);
     }
   }
   if (cursor >= 0 && !board.hole[cursor]) {

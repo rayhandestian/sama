@@ -179,3 +179,27 @@ test('a what-if chain is a complete argument: replaying only its steps, each one
   }
   assert.ok(chains > 200, `only ${chains} chains checked`);
 });
+
+test('findWhatIf offers a refutation as short as any available, whatever it settles', async () => {
+  const { whatIfs, findWhatIf, domains, propagate } = await import('../src/engine.js');
+  const { craftAny } = await import('../src/levels.js');
+  for (const [level, size, seed] of [[5, 7, 11], [5, 8, 12], [4, 8, 13], [3, 7, 14]]) {
+    const p = craftAny(level, size, size, seed);
+    const { board, givens } = parse(p.puzzle);
+    const dom = domains(board, givens);
+    propagate(board, dom);
+    const all = whatIfs(board, dom);
+    if (!all.length) continue;
+    const shortest = Math.min(...all.map(w => w.chain.length));
+    assert.equal(findWhatIf(board, dom).chain.length, shortest, `level ${level} seed ${seed}`);
+  }
+});
+
+test('the grade counts what-ifs even when the puzzle is left unsolved', () => {
+  const res = deduce(new Board(3, 3), null);
+  const whatifs = res.steps.filter(s => s.type === 'whatif');
+  assert.equal(res.solved, false);
+  assert.ok(whatifs.length > 0);
+  assert.equal(res.grade.whatifs, whatifs.length);
+  assert.equal(res.grade.maxChain, Math.max(...whatifs.map(s => s.chain.length)));
+});

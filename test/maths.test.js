@@ -115,3 +115,55 @@ test('a 9x9 puzzle with four givens has exactly one solution', () => {
   assert.equal(res.count, 1);
   assert.equal([...res.solutions[0]].join(''), solution.replaceAll('/', ''));
 });
+
+test('a patch with no 2 can be three cells wide: a counterexample, from a reviewer, to an earlier claim', () => {
+  const { board, givens } = parse('1022201/1221221/2201022/2110112/2201022/0221220/1122211');
+  assert.ok(isSama(board, givens));
+  for (let r = 2; r <= 4; r++) for (let c = 2; c <= 4; c++) assert.notEqual(givens[r * 7 + c], 2);
+});
+
+test('five of the 35 six-cell boards have no Sama grid', () => {
+  // grow every board of six cells, up to turning and flipping
+  const canon = cells => {
+    let best = null;
+    for (let t = 0; t < 8; t++) {
+      const pts = cells.map(([x, y]) => {
+        let [a, b] = t & 4 ? [y, x] : [x, y];
+        if (t & 1) a = -a;
+        if (t & 2) b = -b;
+        return [a, b];
+      });
+      const mx = Math.min(...pts.map(p => p[0]));
+      const my = Math.min(...pts.map(p => p[1]));
+      const key = pts.map(([a, b]) => [a - mx, b - my]).sort((p, q) => p[0] - q[0] || p[1] - q[1]).map(p => p.join(',')).join(';');
+      if (best === null || key < best) best = key;
+    }
+    return best;
+  };
+  let shapes = new Set([canon([[0, 0]])]);
+  for (let k = 2; k <= 6; k++) {
+    const next = new Set();
+    for (const key of shapes) {
+      const cells = key.split(';').map(s => s.split(',').map(Number));
+      const has = new Set(cells.map(c => c.join(',')));
+      for (const [x, y] of cells) {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (!has.has([x + dx, y + dy].join(','))) next.add(canon([...cells, [x + dx, y + dy]]));
+        }
+      }
+    }
+    shapes = next;
+  }
+  assert.equal(shapes.size, 35);
+  let none = 0;
+  for (const key of shapes) {
+    const cells = key.split(';').map(s => s.split(',').map(Number));
+    const w = Math.max(...cells.map(c => c[0])) + 1;
+    const h = Math.max(...cells.map(c => c[1])) + 1;
+    const live = new Set(cells.map(([x, y]) => y * w + x));
+    const holes = [];
+    for (let i = 0; i < w * h; i++) if (!live.has(i)) holes.push(i);
+    if (solve(new Board(h, w, holes), null, { limit: 1 }).count === 0) none++;
+  }
+  assert.equal(none, 5);
+});

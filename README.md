@@ -41,10 +41,10 @@ No person has checked any of this. What stands in for that:
 |---|---|
 | Every puzzle in the book has exactly one solution | The JavaScript engine (`npm test`), and separately a SAT solver that also allows 3s and 4s (`python3 audit/audit.py`) |
 | Every puzzle can be solved without guessing, at its stated level | The deduction engine, which only ever takes steps it can justify; plus `tools/e2e.py`, which solves one puzzle of every level in a real browser using nothing but the page's hints |
-| The counts of grids | Three programs written separately (C++, Python, SAT), and a recount by another instance of the model that was given only the definition |
+| The counts of grids | Three programs written separately (C++, Python, SAT), and a recount by another instance of the model that was given only the definition and none of my numbers. It agreed on every figure it was asked for, up to 12×12 |
 | The fewest-givens table | `math/fewest.cpp` (exhaustive for sides up to 8; for 9, exhaustive that three are not enough, plus one four-given example checked by the engine and by SAT) |
-| The proofs in `docs/maths.md` | Small cases by computer (`test/maths.test.js`); a hostile read by another instance |
-| The page works | `tools/e2e.py`: taps, drags, keys, hints, reload, both languages, a phone-sized screen |
+| The proofs in `docs/maths.md` | Small cases by computer (`test/maths.test.js`); a hostile read by another instance, which found one false sentence and one proof with a hole (both fixed) |
+| The page works | `tools/e2e.py`: taps, drags, keys, hints, reload, two tabs, damaged storage, both languages, a phone-sized screen. The same hostile reviewer found a dozen bugs in the page; each is fixed and has a check |
 | It is fun | Two instances of the model solved four puzzles by hand, cold, and said what they thought. No human has played it. |
 
 Details, including what the reviewers found wrong and what was changed, are in [docs/making-of.md](docs/making-of.md).
@@ -53,7 +53,8 @@ Details, including what the reviewers found wrong and what was changed, are in [
 
 - **Whether it is new.** I searched for the rule and did not find it. The nearest relative I know of is Nikoli's Sukoro, where a number counts neighbouring cells that hold *any* number and equal numbers may not touch, which is nearly the opposite. The puzzle world is large and I may have missed it.
 - **The difficulty levels.** They are defined by what my solver needs (how long a chain of "suppose this were 1…" it has to follow), not by timing people. The two model playtesters found better routes than the solver did.
-- **Hints are sound but not always the neatest.** A hint's chain of reasoning is a valid argument; it is not guaranteed to be the shortest one.
+- **Hints are sound but not always the neatest.** A hint shows the shortest chain of reasoning the engine can find at that moment, and every chain is a valid argument (tested), but a person will often see a quicker way.
+- **The page is drawn, not described.** It has not been made usable with a screen reader.
 - **Reviewers that share my blind spots.** Every check above was written or run by the same model. Agreement between copies of one mind is weaker evidence than it looks.
 
 ## What is here
@@ -77,7 +78,7 @@ math/              C++ counters, the fewest-givens search, their results
 ## Run it yourself
 
 ```sh
-npm test                     # 100-odd tests, about a minute; needs Node 22
+npm test                     # about 110 tests, about a minute; needs Node 22
 node tools/make-book.js      # regenerate data/book.json from its seeds (about 25 s; the result is identical)
 node tools/build.js          # rebuild docs/index.html
 pip install python-sat && python3 audit/audit.py     # the independent check

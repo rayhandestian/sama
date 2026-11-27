@@ -62,3 +62,25 @@ test('when a what-if comes back to contradict its own starting cell, the last li
   const ex = explain('en', step, domains(board, givens));
   assert.equal(ex.lines.at(-1), 'That cannot be, so A is not 1.');
 });
+
+test('a what-if that settles its cell says which number is left', () => {
+  const { board, givens } = parse('.../.../...');
+  const dom = domains(board, givens);
+  dom[0] = 0b101; // 0 or 2
+  const step = { type: 'whatif', cell: 0, v: 0, removed: 1, dead: 1, chain: [{ kind: 'many', pivot: 1, cell: 1, v: 0, removed: 1 }] };
+  const ex = explain('en', step, dom);
+  assert.equal(ex.lines.at(-1), 'That leaves 2.');
+  assert.equal(ex.result.value, 2);
+});
+
+test('cells are lettered A to Z and then AA, AB, so a long chain never runs out of names', () => {
+  const { board, givens } = parse('....../....../....../....../....../......');
+  const chain = [];
+  for (let c = 1; c <= 30; c++) chain.push({ kind: 'many', pivot: c, cell: c, v: 0, removed: 1 });
+  const ex = explain('en', { type: 'whatif', cell: 0, v: 0, removed: 1, dead: 30, chain }, domains(board, givens));
+  const labels = ex.labels.map(l => l.label);
+  assert.equal(labels[25], 'Z');
+  assert.equal(labels[26], 'AA');
+  assert.equal(labels[27], 'AB');
+  assert.ok(labels.every(l => /^[A-Z]{1,2}$/.test(l)));
+});

@@ -504,23 +504,26 @@ function refute(board, dom, cell, v) {
 }
 
 /**
- * The what-if a sensible person would try first: one whose conclusion settles
- * at least one cell if there is any, then the shortest chain, then the biggest gain.
+ * The what-if to show a player who asks for a hint: the shortest chain on
+ * offer, and among equally short ones the one whose conclusion settles the
+ * most cells. (An earlier version preferred a what-if that settled something
+ * over a shorter one that did not, and a reviewer caught it showing a 36-step
+ * chain where a 2-step one was available.)
  */
 export function findWhatIf(board, dom, maxChain = Infinity) {
   let best = null;
-  let bestKey = null;
+  let bestGain = -1;
   for (const w of whatIfs(board, dom)) {
     if (w.chain.length > maxChain) continue;
+    if (best && w.chain.length > best.chain.length) continue;
     const work = dom.slice();
     work[w.cell] &= ~w.removed;
     propagate(board, work, [w.cell, ...board.nb[w.cell]]);
     let gain = 0;
     for (const i of board.live) if (valueOf(work[i]) >= 0 && valueOf(dom[i]) < 0) gain++;
-    const key = [gain > 0 ? 0 : 1, w.chain.length, -gain];
-    if (!best || key[0] < bestKey[0] || (key[0] === bestKey[0] && (key[1] < bestKey[1] || (key[1] === bestKey[1] && key[2] < bestKey[2])))) {
+    if (!best || w.chain.length < best.chain.length || gain > bestGain) {
       best = w;
-      bestKey = key;
+      bestGain = gain;
     }
   }
   return best;
@@ -600,6 +603,9 @@ export function deduce(board, givens, { maxChain = Infinity } = {}) {
         if (!w || w.chain.length > maxChain) continue;
         picks.push([c, v]);
         steps.push(w);
+        grade.whatifs++;
+        grade.sumChain += w.chain.length;
+        grade.maxChain = Math.max(grade.maxChain, w.chain.length);
         dom[c] &= ~w.removed;
         progress = true;
         contradiction = !countRounds(board, dom, steps, grade);

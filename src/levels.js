@@ -1,7 +1,8 @@
 // Difficulty levels, defined by what a solver needs rather than by size.
 //
 //   Gentle    counting only, and every round offers at least two things to find
-//   Steady    counting only, no spare givens
+//   Steady    counting only, and no half-turn pair of givens can be taken away
+//             (a single given sometimes can: givens are removed in symmetric pairs)
 //   Tricky    a few what-ifs with two-step chains ("if this were 1, that cell breaks")
 //   Hard      what-ifs with three-step chains
 //   Fiendish  what-ifs with chains of four to six steps

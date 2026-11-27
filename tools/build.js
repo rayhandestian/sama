@@ -37,9 +37,10 @@ const fontFace = `@font-face { font-family: 'Plus Jakarta Sans'; font-style: nor
 
 const js = bundle();
 if (js.includes('</script')) throw new Error('script would close early');
-// A stamp of the puzzles and of the code that makes them. Saved progress is keyed
-// to puzzle numbers and seeds, so the page forgets it when this changes.
-const stamp = createHash('sha256').update(JSON.stringify(slim)).update(read('src/engine.js')).update(read('src/levels.js')).digest('hex').slice(0, 12);
+// A stamp of the book's puzzles. Progress in the book is keyed to puzzle numbers,
+// so the page forgets it when the book changes (and only then: each saved grid
+// also carries a fingerprint of its own puzzle).
+const stamp = createHash('sha256').update(JSON.stringify(slim)).digest('hex').slice(0, 12);
 
 const html = read('src/index.html')
   .replace('__REPO__', REPO)

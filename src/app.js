@@ -14,26 +14,42 @@ const REPO = document.documentElement.dataset.repo || '';
 // --- what is remembered between visits --------------------------------------
 
 const KEY = 'sama.v1';
+const BUILD = document.documentElement.dataset.build || ''; // a stamp of the book's puzzles
+const isRecord = x => typeof x === 'object' && x !== null && !Array.isArray(x);
 function load() {
   try {
-    return JSON.parse(localStorage.getItem(KEY)) || {};
+    const got = JSON.parse(localStorage.getItem(KEY));
+    return isRecord(got) ? got : {};
   } catch {
     return {};
   }
 }
-const store = Object.assign({ lang: null, retired: false, asked34: false, assist: true, welcomed: false, progress: {}, last: null }, load());
-// progress belongs to one edition of the puzzles; a rebuilt book starts afresh
-const BUILD = document.documentElement.dataset.build || '';
-if (store.build !== BUILD || typeof store.progress !== 'object' || !store.progress) {
+const store = Object.assign({ lang: null, retired: false, asked34: false, assist: true, welcomed: false, progress: {}, cache: {}, last: null }, load());
+// progress in the book belongs to one edition of it; a rebuilt book starts afresh
+if (store.build !== BUILD || !isRecord(store.progress)) {
   store.progress = {};
   store.last = null;
   store.build = BUILD;
 }
+if (!isRecord(store.cache)) store.cache = {};
 if (store.lang !== 'en' && store.lang !== 'id') {
   store.lang = (navigator.language || 'en').toLowerCase().startsWith('id') ? 'id' : 'en';
 }
+/** Take in what other tabs have saved: every puzzle's progress except the one open here. */
+function refresh() {
+  const disk = load();
+  if (disk.build !== BUILD || !isRecord(disk.progress)) return;
+  const mine = P && store.progress[P.key];
+  store.progress = disk.progress;
+  if (P) {
+    if (mine) store.progress[P.key] = mine;
+    else delete store.progress[P.key];
+  }
+  if (isRecord(disk.cache)) store.cache = Object.assign(disk.cache, store.cache);
+}
 function save() {
   try {
+    refresh();
     localStorage.setItem(KEY, JSON.stringify(store));
   } catch {
     // private windows and full disks: play on without saving
@@ -55,29 +71,58 @@ function bookPuzzle(id) {
   const p = BOOK.puzzles.find(x => x.id === id);
   return p ? build('b' + id, p.level, p.puzzle, p.solution, { bookId: id }) : null;
 }
-function today() {
-  const d = new Date();
+function today(d = new Date()) {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 }
 function dateOf(ymd) {
   return new Date(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8));
 }
+/** A small fingerprint of a puzzle's givens, so saved progress is never laid over a different puzzle. */
+function mark(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+/** Made and daily puzzles take a moment to generate, so each is kept once made. */
+function remember(key, levelId, made, extra) {
+  const keys = Object.keys(store.cache);
+  if (keys.length >= 40) delete store.cache[keys[0]];
+  store.cache[key] = { l: levelId, p: made.puzzle, s: made.solution };
+  return build(key, levelId, made.puzzle, made.solution, extra);
+}
+function recalled(key, extra) {
+  const c = store.cache[key];
+  if (!isRecord(c) || typeof c.p !== 'string' || typeof c.s !== 'string' || !(c.l >= 1 && c.l <= 5)) return null;
+  try {
+    return build(key, c.l, c.p, c.s, extra);
+  } catch {
+    delete store.cache[key];
+    return null;
+  }
+}
 function dailyPuzzle(ymd) {
   const date = dateOf(ymd);
-  if (Number.isNaN(date.getTime())) return null;
+  // only real dates: 20261340 must not quietly become some day in 2027
+  if (today(date) !== ymd) return null;
+  const key = 'd' + ymd;
+  const hit = recalled(key, { date: ymd });
+  if (hit) return hit;
   const [lv, rows, cols] = DAILY[date.getDay()];
-  const p = craftAny(lv, rows, cols, (+ymd % 40000000) * 100);
-  return p ? build('d' + ymd, lv, p.puzzle, p.solution, { date: ymd }) : null;
+  const made = craftAny(lv, rows, cols, (+ymd % 40000000) * 100);
+  return made ? remember(key, lv, made, { date: ymd }) : null;
 }
 function madePuzzle(lv, rows, cols, seed) {
-  if (!(lv >= 1 && lv <= 5 && rows >= 4 && rows <= 14 && cols >= 4 && cols <= 14)) return null;
-  const p = craftAny(lv, rows, cols, seed);
-  return p ? build(`m${lv}-${rows}x${cols}-${p.seed}`, lv, p.puzzle, p.solution, { seed: p.seed }) : null;
+  if (!(lv >= 1 && lv <= 5 && rows >= 4 && rows <= 12 && cols >= 4 && cols <= 12 && seed >= 0 && seed < 4294967296)) return null;
+  const asked = `m${lv}-${rows}x${cols}-${seed}`;
+  const hit = recalled(asked, { seed });
+  if (hit) return hit;
+  const made = craftAny(lv, rows, cols, seed);
+  return made ? remember(`m${lv}-${rows}x${cols}-${made.seed}`, lv, made, { seed: made.seed }) : null;
 }
 function fromKey(key) {
   if (/^b\d+$/.test(key)) return bookPuzzle(+key.slice(1));
   if (/^d\d{8}$/.test(key)) return dailyPuzzle(key.slice(1));
-  const m = /^m(\d)-(\d+)x(\d+)-(\d+)$/.exec(key);
+  const m = /^m(\d)-(\d{1,2})x(\d{1,2})-(\d{1,10})$/.exec(key);
   return m ? madePuzzle(+m[1], +m[2], +m[3], +m[4]) : null;
 }
 const isDone = key => Boolean(store.progress[key] && store.progress[key].done);
@@ -94,7 +139,13 @@ let tab = 1; // which level's list is showing
 let brush = 2;
 let ticker = 0;
 
+function welcome() {
+  return { welcome: true, lines: [T('ruleMore'), T('howPlay')] };
+}
+
 function open(key) {
+  stroke = null; // a finger still down on the old puzzle must not paint the new one
+  refresh();
   const p = fromKey(key) || bookPuzzle(firstUnsolved());
   P = p;
   S = {
@@ -102,21 +153,26 @@ function open(key) {
     notesMode: false, cursor: -1, keys: false, hint: null, wrong: null,
     ms: 0, running: false, since: 0, solved: false, proof: false,
   };
+  const text = format(p.board, p.givens);
   const saved = store.progress[p.key];
-  if (saved && typeof saved.v === 'string' && saved.v.length === format(p.board, p.givens).length) {
-    const rows = saved.v.split('/');
-    for (const i of p.board.live) {
-      if (p.givens[i] >= 0) continue;
-      const ch = rows[(i / p.board.w) | 0][i % p.board.w];
-      if (ch >= '0' && ch <= '4') S.values[i] = +ch;
-      if (saved.n && saved.n[i] && S.values[i] < 0) S.notes[i] = parseInt(saved.n[i], 32) & 31;
-    }
-    S.ms = saved.ms || 0;
-    S.solved = Boolean(saved.done) && isSama(p.board, S.values);
+  if (saved !== undefined) {
+    // saved progress is only trusted if it is for these givens and has this shape
+    const rows = isRecord(saved) && saved.h === mark(text) && typeof saved.v === 'string' ? saved.v.split('/') : [];
+    if (rows.length === p.board.h && rows.every(r => r.length === p.board.w)) {
+      for (const i of p.board.live) {
+        if (p.givens[i] >= 0) continue;
+        const ch = rows[(i / p.board.w) | 0][i % p.board.w];
+        if (ch >= '0' && ch <= '4') S.values[i] = +ch;
+        const note = typeof saved.n === 'string' ? parseInt(saved.n[i], 32) : NaN;
+        if (note > 0 && S.values[i] < 0) S.notes[i] = note & 31;
+      }
+      S.ms = Number.isFinite(saved.ms) && saved.ms > 0 && saved.ms < 1e9 ? saved.ms : 0;
+      S.solved = saved.done === true && isSama(p.board, S.values);
+    } else delete store.progress[p.key];
   }
   if (brush !== 'erase' && brush > 2 && store.retired) brush = 2;
   if (!Object.keys(store.progress).length && !store.welcomed) {
-    S.hint = { lines: [T('ruleMore'), T('howPlay')] };
+    S.hint = welcome();
     $('.how').open = window.matchMedia('(min-width: 861px)').matches;
   }
   tab = p.levelId;
@@ -134,11 +190,18 @@ function open(key) {
   renderAll();
 }
 
+/** Go to a puzzle the way a link would, so the browser's Back button comes back. */
+function go(key) {
+  if (location.hash === '#' + key) open(key);
+  else location.hash = key;
+}
+
 function persist() {
   const blank = P.board.live.every(i => P.givens[i] >= 0 || (S.values[i] < 0 && !S.notes[i]));
   if (blank && !S.solved && !isDone(P.key)) delete store.progress[P.key];
   else {
     store.progress[P.key] = {
+      h: mark(format(P.board, P.givens)),
       v: format(P.board, S.values),
       n: Array.from(S.notes, m => m.toString(32)).join(''),
       ms: elapsed(),
@@ -169,11 +232,14 @@ function tick() {
   if (el) el.textContent = elapsed() > 0 ? clockText() : '';
 }
 
-function snapshot() {
-  S.undo.push({ v: S.values.slice(), n: S.notes.slice() });
+const picture = () => ({ v: S.values.slice(), n: S.notes.slice() });
+/** Record the state before a change. Call only once the change has really happened. */
+function commit(before) {
+  S.undo.push(before);
   if (S.undo.length > 400) S.undo.shift();
   S.redo.length = 0;
 }
+const snapshot = () => commit(picture());
 function restore(from, to) {
   if (!from.length || S.solved) return;
   to.push({ v: S.values.slice(), n: S.notes.slice() });
@@ -225,6 +291,7 @@ function changed() {
   if (P.board.live.every(i => S.values[i] >= 0) && isSama(P.board, S.values)) {
     stopClock();
     S.solved = true;
+    stroke = null; // a finishing stroke that slides on must not touch the solved grid
   }
   persist();
   renderBoard(S.solved);
@@ -237,22 +304,34 @@ function changed() {
 
 function hint() {
   if (S.solved) return;
+  const blanks = P.board.live.filter(i => S.values[i] < 0);
   const wrong = P.board.live.filter(i => P.givens[i] < 0 && S.values[i] >= 0 && S.values[i] !== P.solution[i]);
+  const badNotes = blanks.filter(i => (S.notes[i] >> P.solution[i]) & 1);
   if (wrong.length) {
+    // a hint built on a wrong number would be nonsense: point the mistakes out first
     S.wrong = wrong;
     S.hint = { lines: [wrong.length === 1 ? T('wrongOne') : T('wrongMany', { n: wrong.length })], action: 'clearWrong' };
+  } else if (badNotes.length) {
+    S.wrong = badNotes;
+    S.hint = { lines: [badNotes.length === 1 ? T('wrongNoteOne') : T('wrongNoteMany', { n: badNotes.length })], action: 'clearNotes' };
   } else {
     const dom = domains(P.board, S.values);
-    // build on the player's notes, except any that rule out the truth
-    for (const i of P.board.live) if (S.values[i] < 0) dom[i] &= ~(S.notes[i] & 7 & ~(1 << P.solution[i]));
-    const batch = available(P.board, dom);
-    const step = batch.length
-      ? { type: 'count', ...(batch.find(e => valueOf(dom[e.cell] & ~e.removed) >= 0) || batch[0]) }
-      : findWhatIf(P.board, dom);
-    if (!step) S.hint = { lines: [T('noHint')] };
-    else {
-      const ex = explain(store.lang, step, dom);
-      S.hint = { lines: ex.lines, labels: ex.labels, result: ex.result, action: 'apply', list: step.type === 'whatif' };
+    for (const i of blanks) dom[i] &= ~(S.notes[i] & 7); // build on what the player has already ruled out
+    const noted = blanks.find(i => valueOf(dom[i]) >= 0);
+    const batch = noted === undefined ? available(P.board, dom) : [];
+    if (noted !== undefined) {
+      // the player's own notes leave one number here; nothing more to deduce, just write it in
+      const v = valueOf(dom[noted]);
+      S.hint = { lines: [T('hintOnly', { x: 'A', v })], labels: [{ cell: noted, label: 'A' }], result: { cell: noted, removed: 0, value: v }, action: 'apply' };
+    } else {
+      const step = batch.length
+        ? { type: 'count', ...(batch.find(e => valueOf(dom[e.cell] & ~e.removed) >= 0) || batch[0]) }
+        : findWhatIf(P.board, dom);
+      if (!step) S.hint = { lines: [T('noHint')] };
+      else {
+        const ex = explain(store.lang, step, dom);
+        S.hint = { lines: ex.lines, labels: ex.labels, result: ex.result, action: 'apply', list: step.type === 'whatif' };
+      }
     }
   }
   startClock();
@@ -262,10 +341,12 @@ function hint() {
 
 function applyHint() {
   const h = S.hint;
-  if (!h) return;
+  if (!h || !h.action) return;
   snapshot();
   if (h.action === 'clearWrong') {
     for (const i of S.wrong) S.values[i] = -1;
+  } else if (h.action === 'clearNotes') {
+    for (const i of S.wrong) S.notes[i] &= ~(1 << P.solution[i]);
   } else if (h.result.value >= 0) {
     S.values[h.result.cell] = h.result.value;
     S.notes[h.result.cell] = 0;
@@ -350,7 +431,7 @@ function renderSay() {
       : h.lines.map(l => `<p>${esc(l)}</p>`).join('');
     html += '<div class="row">';
     if (h.action === 'apply') html += `<button class="solid" data-do="apply">${esc(T('apply'))}</button>`;
-    if (h.action === 'clearWrong') html += `<button class="solid" data-do="apply">${esc(T('clearWrong'))}</button>`;
+    else if (h.action) html += `<button class="solid" data-do="apply">${esc(T(S.wrong.length === 1 ? 'clearWrongOne' : 'clearWrong'))}</button>`;
     html += `<button class="quiet" data-do="close">${esc(T('dismiss'))}</button></div>`;
   } else if (S.solved) {
     html = `<p class="big">${esc(T('solved'))}</p><p>${esc(T('solvedIn', { time: clockText() }))}</p>`;
@@ -447,16 +528,19 @@ function cellAt(ev) {
 
 let stroke = null;
 let strokeLast = -1;
-let strokeDirty = false;
+let strokeBefore = null;
 
 function touch(i) {
-  if (!editable(i) || i === strokeLast) return;
+  if (!stroke || S.solved || !editable(i) || i === strokeLast) return;
   strokeLast = i;
   const before = S.values[i] * 64 + S.notes[i];
   stroke(i);
   if (S.values[i] >= 0) S.notes[i] = 0;
   if (S.values[i] * 64 + S.notes[i] !== before) {
-    strokeDirty = true;
+    if (strokeBefore) {
+      commit(strokeBefore); // one undo step for the whole stroke, and only if it changed something
+      strokeBefore = null;
+    }
     changed();
   }
 }
@@ -475,19 +559,16 @@ $('#board').addEventListener('pointerdown', ev => {
   }
   ev.preventDefault();
   $('#board').setPointerCapture(ev.pointerId);
-  snapshot();
   strokeLast = -1;
-  strokeDirty = false;
+  strokeBefore = picture();
   touch(i);
 });
 $('#board').addEventListener('pointermove', ev => {
   if (stroke) touch(cellAt(ev));
 });
 const endStroke = () => {
-  if (!stroke) return;
   stroke = null;
-  if (!strokeDirty) S.undo.pop();
-  renderTools();
+  strokeBefore = null;
 };
 $('#board').addEventListener('pointerup', endStroke);
 $('#board').addEventListener('pointercancel', endStroke);
@@ -508,13 +589,16 @@ function keyPlace(v, asNote) {
   brush = v;
   S.notesMode = asNote;
   const act = strokeFor(i);
+  const before = picture();
   if (act) {
-    snapshot();
     act(i);
     if (S.values[i] >= 0) S.notes[i] = 0;
   }
   [brush, S.notesMode] = [v === 'erase' ? was[0] : v, was[1]];
-  if (act) changed();
+  if (S.values[i] !== before.v[i] || S.notes[i] !== before.n[i]) {
+    commit(before);
+    changed();
+  }
   renderPad();
 }
 
@@ -542,6 +626,7 @@ document.addEventListener('keydown', ev => {
   if (ev.target.closest('select, input, textarea, summary')) return;
   const mod = ev.metaKey || ev.ctrlKey;
   const k = ev.key.toLowerCase();
+  if (k === ' ' && ev.target.closest('button, a')) return; // Space presses the focused button
   if (mod) {
     if (k === 'z' && !ev.shiftKey) undo();
     else if (k === 'y' || (k === 'z' && ev.shiftKey)) redo();
@@ -553,11 +638,12 @@ document.addEventListener('keydown', ev => {
   const digit = /^(?:Digit|Numpad)([0-4])$/.exec(ev.code);
   if (arrow) moveCursor(...arrow);
   else if (digit && !(+digit[1] > 2 && store.retired)) {
-    S.keys = true;
-    if (S.cursor < 0) setBrush(+digit[1]);
-    else keyPlace(+digit[1], ev.shiftKey || S.notesMode);
-    renderBoard();
-  } else if (k === 'backspace' || k === 'delete' || k === ' ') keyPlace('erase', false);
+    // a digit writes at the cursor only when the cursor is showing; otherwise it just picks the number
+    if (S.keys && S.cursor >= 0) keyPlace(+digit[1], ev.shiftKey || S.notesMode);
+    else setBrush(+digit[1]);
+  } else if (k === 'backspace' || k === 'delete' || k === ' ') {
+    if (S.keys) keyPlace('erase', false);
+  }
   else if (k === 'n') toggleNotes();
   else if (k === 'z') undo();
   else if (k === 'y') redo();
@@ -595,8 +681,7 @@ function restart() {
   changed();
 }
 function goNext() {
-  if (P.bookId && P.bookId < BOOK.puzzles.length) open('b' + (P.bookId + 1));
-  else open('b' + firstUnsolved());
+  go('b' + (P.bookId && P.bookId < BOOK.puzzles.length ? P.bookId + 1 : firstUnsolved()));
   window.scrollTo({ top: 0 });
 }
 
@@ -605,7 +690,7 @@ $('#undo').addEventListener('click', undo);
 $('#redo').addEventListener('click', redo);
 $('#hint').addEventListener('click', hint);
 $('#restart').addEventListener('click', restart);
-$('#prev').addEventListener('click', () => P.bookId > 1 && open('b' + (P.bookId - 1)));
+$('#prev').addEventListener('click', () => P.bookId > 1 && go('b' + (P.bookId - 1)));
 $('#next').addEventListener('click', goNext);
 
 $('#say').addEventListener('click', ev => {
@@ -646,7 +731,7 @@ function makeThen(keyOf) {
   el.innerHTML = `<p>${esc(T('making'))}</p>`;
   el.scrollIntoView({ block: 'nearest' });
   setTimeout(() => {
-    open(keyOf());
+    go(keyOf());
     window.scrollTo({ top: 0 });
   }, 30);
 }
@@ -667,11 +752,17 @@ for (const b of document.querySelectorAll('[data-lang]')) {
   b.addEventListener('click', () => {
     store.lang = b.dataset.lang;
     save();
-    if (S.hint) closeHint();
+    if (S.hint && S.hint.welcome) S.hint = welcome(); // say the greeting again in the new language
+    else if (S.hint) closeHint();
     renderAll();
   });
 }
 
+window.addEventListener('storage', ev => {
+  if (ev.key !== KEY) return;
+  refresh();
+  renderBook();
+});
 window.addEventListener('hashchange', () => {
   const key = location.hash.slice(1);
   if (key && key !== P.key) open(key);

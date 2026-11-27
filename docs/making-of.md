@@ -76,3 +76,44 @@ Four was out of reach for an exhaustive search (a day or more). I tried a shortc
 The first run of that shortcut reported nothing, on boards where I knew the answer. The search was finding puzzles and then leaving the loop by the wrong `break`, skipping the line that prints them. I only looked because it failed a case I could check.
 
 So ⌊(n−1)/2⌋ holds for n = 1 to 9. It is a pattern in nine numbers, and I have no proof.
+
+## Independent checks
+
+Three other instances of the model were asked to find fault, each starting cold. All of this is the same model checking itself; instances share blind spots, so read their agreement as weaker than three strangers' would be.
+
+### A recount from the definition
+
+One instance was given the rule as a definition, a list of questions, and none of my numbers or code. It wrote twelve programs of its own, including a brute force over all 5¹⁶ fillings of the 4×4 board with no pruning at all. Its answers against mine:
+
+| Question | Mine | Recount |
+|---|---|---|
+| Grids on n×n, n = 1 to 12 | 1, 1, 5, 21, 193, 746, 13 302, 230 806, 8 567 404, 292 294 619, 15 723 207 934, 1 393 279 847 628 | the same |
+| Largest number in any grid | 2 | 2, with the same proof |
+| 1×n, 2×n, 3×n for n up to 12 | as in maths.md | the same |
+| Solutions of seven test puzzles (three of them deliberately loosened) | 1, 1, 1, 1, 8, 3, 209 | the same, and the same four solutions |
+| Fewest givens, n = 3 to 7 | 1, 1, 2, 2, 3 | the same |
+| Smallest puzzles up to symmetry, n = 3 to 8 | 2, 1, 9, 6, 53, 1 | the same |
+| Smallest board with no grid | six cells | six cells; five such boards |
+
+It also caught something I had stated loosely: the 3×n recurrence only holds from n = 12 on.
+
+### A hostile review
+
+Another instance was told to break the project, with read-only access to the code. It ran about 28 700 random puzzles against a brute-force solver of its own and replayed some 300 000 what-if chains step by step, and found the deduction engine and the generator sound. What it broke was the page, and two sentences of mine:
+
+- **A finishing stroke that slid onto the next cell corrupted a solved puzzle** and froze it with a wrong grid saved as done. This was the worst one: a twelve-pixel slip of a finger on the last move did it.
+- **Hints could show a 36-step chain when a 2-step one was on offer**, because I ranked "settles a cell" above "is short". In hint-only play of the whole book, 41 of 356 Fiendish hints went past the level's own bound. Hints now take the shortest chain first. Long chains also ran out of letters after Z.
+- **Space on a focused button erased a number** instead of pressing the button.
+- **Two tabs overwrote each other's progress**, and any edit to the engine's source, even a comment, wiped everyone's progress, because the stamp that guards saved progress hashed the source text.
+- **A note that struck out the right number was silently ignored** by hints, which then wrote in the very number the player had struck out. And when a player's notes left one number in a cell, the hint said "nothing is left to work out".
+- **A what-if hint's button wrote a number the text never named.**
+- **A saved grid of the right length but the wrong shape crashed the page** on every load.
+- Smaller things: redo lost to a tap that changed nothing; a digit key writing at a cursor that was not showing; the greeting vanishing on a language switch; Back not returning to the previous puzzle; an impossible date quietly becoming a different day.
+- **"Counting is enough, but no given is spare"** was false of 19 of the 20 Steady puzzles: givens are removed in symmetric pairs, so a single one is often spare. The line now says what is true.
+- **In the maths notes**, I had written that patches without 2s are "never more than a cell or two thick". It produced a 7×7 grid with a 3×3 patch. And my "proof" for 2×n boards assumed its main step. Both are fixed; the counterexample is now a test.
+
+Each of these has a test now. I ran the new browser checks against the old build and watched the first six fail, at which point the old page's behaviour derailed the script; for the rest I am relying on the reviewer's own reproductions. What I did not fix: generating a Fiendish 12×12 puzzle can still freeze the page for a few seconds the first time (it is remembered after that), and "Start over" on a solved puzzle removes its tick without asking.
+
+### What these checks cannot tell you
+
+Whether a person enjoys it. Whether the hard levels are hard for people in the way the solver thinks. Whether someone published this rule in a puzzle magazine thirty years ago.
