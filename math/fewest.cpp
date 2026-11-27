@@ -22,7 +22,9 @@
 #include <algorithm>
 
 static int N, CELLS;
-static std::vector<uint8_t> grids;      // all grids, CELLS bytes each
+static std::vector<uint8_t> grids;      // all grids, CELLS bytes each (row after row)
+static std::vector<std::vector<uint8_t>> col;   // the same, turned round: col[cell][grid]. Scanning one cell
+                                                // across a list of grids then stays in a few megabytes of memory.
 static size_t G;
 
 // ---- enumerate all Sama grids on the N x N board ----
@@ -71,7 +73,8 @@ static void dfs(const std::vector<uint32_t>& list, int depth, int from) {
         for (int cell = from; cell < CELLS; cell++) {
             if (std::find(chosen.begin(), chosen.end(), cell) != chosen.end()) continue;
             uint32_t cnt[3] = {0, 0, 0}, who[3] = {0, 0, 0};
-            for (uint32_t g : list) { int v = grids[(size_t)g * CELLS + cell]; cnt[v]++; who[v] = g; }
+            const uint8_t* cv = col[cell].data();
+            for (uint32_t g : list) { int v = cv[g]; cnt[v]++; who[v] = g; }
             for (int v = 0; v < 3; v++) if (cnt[v] == 1) {
                 found++;
                 winners.insert(who[v]);
@@ -89,7 +92,8 @@ static void dfs(const std::vector<uint32_t>& list, int depth, int from) {
     for (int cell = from; cell < CELLS; cell++) {
         if (std::find(chosen.begin(), chosen.end(), cell) != chosen.end()) continue;
         for (auto& p : part) p.clear();
-        for (uint32_t g : list) part[grids[(size_t)g * CELLS + cell]].push_back(g);
+        const uint8_t* cv = col[cell].data();
+        for (uint32_t g : list) part[cv[g]].push_back(g);
         chosen.push_back(cell);
         for (int v = 0; v < 3; v++) if (part[v].size() > 1) dfs(part[v], depth + 1, cell + 1);
         chosen.pop_back();
@@ -105,6 +109,8 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 256; i++) cur[i] = 9;
     enumerate(0);
     G = grids.size() / CELLS;
+    col.assign(CELLS, std::vector<uint8_t>(G));
+    for (size_t g = 0; g < G; g++) for (int i = 0; i < CELLS; i++) col[i][g] = grids[g * CELLS + i];
     printf("%dx%d: %zu grids\n", N, N, G);
     if (G == 1) { printf("minimum givens: 0 (the empty puzzle has one solution)\n"); return 0; }
     std::vector<uint32_t> all(G);

@@ -3,6 +3,7 @@
 // A very small bundler. Each module in src/ becomes a closure that returns its
 // exports; imports become destructuring from those closures. No dependencies.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const root = new URL('../', import.meta.url);
 const read = p => readFileSync(new URL(p, root), 'utf8');
@@ -36,8 +37,13 @@ const fontFace = `@font-face { font-family: 'Plus Jakarta Sans'; font-style: nor
 
 const js = bundle();
 if (js.includes('</script')) throw new Error('script would close early');
+// A stamp of the puzzles and of the code that makes them. Saved progress is keyed
+// to puzzle numbers and seeds, so the page forgets it when this changes.
+const stamp = createHash('sha256').update(JSON.stringify(slim)).update(read('src/engine.js')).update(read('src/levels.js')).digest('hex').slice(0, 12);
+
 const html = read('src/index.html')
   .replace('__REPO__', REPO)
+  .replace('__BUILD__', stamp)
   .replace('/*__CSS__*/', () => fontFace + read('src/style.css'))
   .replace('/*__BOOK__*/', () => JSON.stringify(slim))
   .replace('/*__JS__*/', () => js);

@@ -132,3 +132,50 @@ test('deduce and solvableWithin agree at every bound on random puzzles', async (
     }
   }
 });
+
+test('a what-if chain is a complete argument: replaying only its steps, each one is justified and the last empties a cell', async () => {
+  const { whatIfs, domains, propagate, generate, valueOf } = await import('../src/engine.js');
+  const boards = [new Board(6, 6), new Board(7, 7), parse('......./..#..../......./....#../......./.#...../.......').board];
+  let chains = 0;
+  for (const board of boards) {
+    for (let seed = 1; seed <= 8; seed++) {
+      const p = generate(board, { rng: rng(seed), bound: 6 });
+      if (!p) continue;
+      const dom = domains(board, p.givens);
+      propagate(board, dom);
+      for (const w of whatIfs(board, dom)) {
+        chains++;
+        const d = dom.slice();
+        d[w.cell] = 1 << w.v;
+        const tally = (c, v) => {
+          let must = 0;
+          let may = 0;
+          for (const x of board.nb[c]) {
+            if (d[x] & (1 << v)) {
+              may++;
+              if (d[x] === 1 << v) must++;
+            }
+          }
+          return [must, may];
+        };
+        for (const ev of w.chain) {
+          const bit = 1 << ev.v;
+          const where = `seed ${seed}, suppose ${w.cell}=${w.v}, step ${ev.kind} at ${ev.cell}`;
+          if (ev.kind === 'few' || ev.kind === 'many') {
+            assert.ok(d[ev.cell] & bit, where);
+            const [must, may] = tally(ev.cell, ev.v);
+            assert.ok(ev.kind === 'few' ? may < ev.v : must > ev.v, where);
+          } else {
+            assert.equal(valueOf(d[ev.pivot]), ev.v, where);
+            assert.ok(board.nb[ev.pivot].includes(ev.cell), where);
+            const [must, may] = tally(ev.pivot, ev.v);
+            assert.ok(ev.kind === 'full' ? must === ev.v : may === ev.v, where);
+          }
+          d[ev.cell] &= ~ev.removed;
+        }
+        assert.equal(d[w.dead], 0, `seed ${seed}, suppose ${w.cell}=${w.v}: the chain does not end in a contradiction`);
+      }
+    }
+  }
+  assert.ok(chains > 200, `only ${chains} chains checked`);
+});

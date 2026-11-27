@@ -22,6 +22,13 @@ function load() {
   }
 }
 const store = Object.assign({ lang: null, retired: false, asked34: false, assist: true, welcomed: false, progress: {}, last: null }, load());
+// progress belongs to one edition of the puzzles; a rebuilt book starts afresh
+const BUILD = document.documentElement.dataset.build || '';
+if (store.build !== BUILD || typeof store.progress !== 'object' || !store.progress) {
+  store.progress = {};
+  store.last = null;
+  store.build = BUILD;
+}
 if (store.lang !== 'en' && store.lang !== 'id') {
   store.lang = (navigator.language || 'en').toLowerCase().startsWith('id') ? 'id' : 'en';
 }
@@ -673,7 +680,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     stopClock();
     persist();
-  }
+  } else if (!S.solved && S.ms > 0) startClock(); // back at the puzzle: thinking counts
 });
 
 open(location.hash.slice(1) || store.last || 'b' + firstUnsolved());
