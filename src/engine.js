@@ -102,6 +102,34 @@ export function liars(board, values) {
   return out;
 }
 
+/**
+ * Does a filled grid look the same after a flip or turn of the board?
+ * Returns the name of the first symmetry found, or null.
+ */
+export function symmetryOf(board, values) {
+  const { h, w } = board;
+  const maps = [];
+  if (h === w) {
+    maps.push(['transpose', (r, c) => [c, r]], ['anti-transpose', (r, c) => [w - 1 - c, h - 1 - r]]);
+  }
+  maps.push(['mirror', (r, c) => [r, w - 1 - c]], ['flip', (r, c) => [h - 1 - r, c]], ['half-turn', (r, c) => [h - 1 - r, w - 1 - c]]);
+  if (h === w) maps.push(['quarter-turn', (r, c) => [c, w - 1 - r]]);
+  for (const [name, f] of maps) {
+    let same = true;
+    for (let r = 0; r < h && same; r++) {
+      for (let c = 0; c < w; c++) {
+        const [r2, c2] = f(r, c);
+        if (values[r * w + c] !== values[r2 * w + c2]) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (same) return name;
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Candidates and counting
 // ---------------------------------------------------------------------------
@@ -122,7 +150,8 @@ export function rng(seed) {
 /** Candidate masks for a puzzle: givens are fixed, blanks are open, holes are 0. */
 export function domains(board, givens) {
   const dom = new Uint8Array(board.n);
-  for (const i of board.live) dom[i] = givens && givens[i] >= 0 ? 1 << givens[i] : ALL;
+  // a given above 2 can never be true (docs/maths.md), so it gets no candidates at all
+  for (const i of board.live) dom[i] = givens && givens[i] >= 0 ? (givens[i] <= 2 ? 1 << givens[i] : 0) : ALL;
   return dom;
 }
 
@@ -165,6 +194,10 @@ export function propagate(board, dom, start = null, trace = null) {
     const c = queue[head];
     queued[c] = 0;
     let d = dom[c];
+    if (d === 0) {
+      if (trace) trace.dead = c;
+      return false;
+    }
     const ns = nb[c];
 
     // few / many: prune this cell's own candidates

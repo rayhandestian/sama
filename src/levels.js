@@ -7,7 +7,7 @@
 //   Fiendish  what-ifs with chains of four to six steps
 //
 // "Counting" and "what-if" are defined in engine.js.
-import { Board, generate, deduce, rate, format, rng } from './engine.js';
+import { Board, generate, deduce, rate, format, rng, symmetryOf } from './engine.js';
 
 export const LEVELS = [
   { id: 1, key: 'gentle', bound: 0, minBound: 0, maxWhatifs: 0, minOpen: 2 },
@@ -40,6 +40,8 @@ export function craft(levelId, rows, cols, seed) {
       p = generate(board, { rng: random, bound: level.bound, solution: p.solution, from: p.givens, maxRemovals: level.removals });
     }
   }
+  // a symmetric solution gives half the grid away to anyone who notices
+  if (symmetryOf(board, p.solution)) return null;
   const r = rate(board, p.givens, level.bound);
   if (!r || r.bound < level.minBound || r.whatifs > level.maxWhatifs) return null;
   if (level.bound > 0 && r.whatifs < 1) return null;

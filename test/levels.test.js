@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, solve, rate, deduce } from '../src/engine.js';
+import { parse, solve, rate, deduce, symmetryOf } from '../src/engine.js';
 import { LEVELS, craft, craftAny } from '../src/levels.js';
 
 test('there are five levels, numbered 1 to 5', () => {
@@ -52,4 +52,13 @@ test('craftAny walks seeds until one lands, and reports which', () => {
   assert.equal(a.puzzle, b.puzzle);
   assert.ok(a.seed >= 500);
   assert.equal(craft(3, 6, 6, a.seed).puzzle, a.puzzle);
+});
+
+test('craft never returns a puzzle whose solution has a symmetry', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const p = craft(2, 5, 5, seed);
+    if (!p) continue;
+    const { board, givens } = parse(p.solution);
+    assert.equal(symmetryOf(board, givens), null, p.solution);
+  }
 });

@@ -56,3 +56,19 @@ test('liars flags a cell that already has too many twins even if blanks remain',
   const { board, givens } = parse('00/..');
   assert.deepEqual(liars(board, givens), [0, 1]);
 });
+
+test('a 3 or a 4 counts as a liar once it can no longer reach its number', async () => {
+  const { board, givens } = parse('23/22');
+  // the 3 in the corner has only two neighbours
+  assert.deepEqual(liars(board, givens), [0, 1, 3]);
+});
+
+test('symmetryOf names a symmetry of a filled grid, or returns null', async () => {
+  const { symmetryOf } = await import('../src/engine.js');
+  const sym = parse('011/101/110');
+  assert.equal(symmetryOf(sym.board, sym.givens), 'transpose');
+  const plain = parse('012/200/110');
+  assert.equal(symmetryOf(plain.board, plain.givens), null);
+  const tall = parse('01/10/01/10');
+  assert.equal(symmetryOf(tall.board, tall.givens), 'half-turn');
+});

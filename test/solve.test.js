@@ -100,3 +100,9 @@ test('the same seed gives the same random solution, different seeds usually diff
   assert.equal(format(board, a), format(board, b));
   assert.notEqual(format(board, a), format(board, c));
 });
+
+test('a given 3 can never be satisfied, so the puzzle has no solution', () => {
+  const { board, givens } = parse('.../.3./...');
+  assert.equal(solve(board, givens, { limit: 2 }).count, 0);
+  assert.equal(propagate(board, domains(board, givens)), false);
+});
