@@ -102,7 +102,7 @@ test('the grade counts rounds of counting: a longer chain of consequences means 
   assert.ok(g.minOpen >= 1);
 });
 
-test('among equally short what-ifs deduce takes the one that unlocks the most, so few are needed', () => {
+test('deduce drops the what-ifs it can do without, so only a handful remain', () => {
   const { board, givens } = parse(TRICKY);
   const res = deduce(board, givens);
   assert.ok(res.grade.whatifs <= 9, `needed ${res.grade.whatifs} what-ifs`);
@@ -119,5 +119,16 @@ test('whatIfs lists every candidate that counting refutes, each with its chain',
   for (const w of list) {
     assert.notEqual(sol[w.cell], w.v);
     assert.ok(w.chain.length >= 2);
+  }
+});
+
+test('deduce and solvableWithin agree at every bound on random puzzles', async () => {
+  const { solvableWithin, generate } = await import('../src/engine.js');
+  const board = new Board(7, 7);
+  for (let seed = 1; seed <= 12; seed++) {
+    const p = generate(board, { rng: rng(seed), bound: 4 });
+    for (const bound of [0, 2, 3, 4]) {
+      assert.equal(deduce(board, p.givens, { maxChain: bound }).solved, solvableWithin(board, p.givens, bound), `seed ${seed} bound ${bound}`);
+    }
   }
 });

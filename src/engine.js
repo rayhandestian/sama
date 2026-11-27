@@ -505,13 +505,25 @@ export function deduce(board, givens, { maxChain = Infinity } = {}) {
   let grade = { whatifs: 0, maxChain: 0, sumChain: 0, rounds: 0, minOpen: Infinity, counts: 0 };
   const picks = [];
   let contradiction = !countRounds(board, dom, steps, grade);
-  while (!contradiction && !allDecided(board, dom) && maxChain > 0) {
-    const w = findWhatIf(board, dom, maxChain);
-    if (!w) break;
-    picks.push([w.cell, w.v]);
-    steps.push(w);
-    dom[w.cell] &= ~w.removed;
-    contradiction = !countRounds(board, dom, steps, grade);
+  // Sweep the grid, taking every what-if that fits under the cap, until a sweep finds none.
+  // (Same order of work as solvableWithin, so the two always agree.)
+  let progress = maxChain > 0;
+  while (progress && !contradiction && !allDecided(board, dom)) {
+    progress = false;
+    for (const c of board.live) {
+      if (contradiction) break;
+      for (const v of VALUES) {
+        if (valueOf(dom[c]) >= 0 || !((dom[c] >> v) & 1)) continue;
+        const w = refute(board, dom, c, v);
+        if (!w || w.chain.length > maxChain) continue;
+        picks.push([c, v]);
+        steps.push(w);
+        dom[c] &= ~w.removed;
+        progress = true;
+        contradiction = !countRounds(board, dom, steps, grade);
+        if (contradiction) break;
+      }
+    }
   }
   let solved = !contradiction && allDecided(board, dom);
 
@@ -564,9 +576,8 @@ export function solvableWithin(board, givens, bound) {
     if (bound <= 0) return false;
     let progress = false;
     for (const c of board.live) {
-      if (valueOf(dom[c]) >= 0) continue;
       for (const v of VALUES) {
-        if (!((dom[c] >> v) & 1)) continue;
+        if (valueOf(dom[c]) >= 0 || !((dom[c] >> v) & 1)) continue;
         const w = refute(board, dom, c, v);
         if (!w || w.chain.length > bound) continue;
         dom[c] &= ~w.removed;
@@ -578,7 +589,8 @@ export function solvableWithin(board, givens, bound) {
   }
 }
 
-const BOUNDS = [0, 2, 3, 4, 6, 8, 12];
+/** The what-if chain caps that rate() tries, smallest first. */
+export const BOUNDS = [0, 2, 3, 4, 6, 8, 12];
 
 /**
  * How hard is the puzzle? Finds the smallest what-if bound that solves it and
@@ -587,18 +599,20 @@ const BOUNDS = [0, 2, 3, 4, 6, 8, 12];
 export function rate(board, givens, cap = 12) {
   for (const bound of BOUNDS) {
     if (bound > cap) break;
-    const res = deduce(board, givens, { maxChain: bound });
-    if (res.solved) return { bound, ...res.grade };
+    if (!solvableWithin(board, givens, bound)) continue;
+    return { bound, ...deduce(board, givens, { maxChain: bound }).grade };
   }
   return null;
 }
 
 /**
  * Make a puzzle: take a solution, then remove givens (in symmetric groups) for
- * as long as the puzzle stays solvable within `bound`.
+ * as long as the puzzle stays acceptable. By default "acceptable" means solvable
+ * within `bound`; pass `accept(givens)` for anything finer.
  * @returns {{givens: Int8Array, solution: Int8Array} | null} null if the board has no Sama grid
  */
-export function generate(board, { rng: random = Math.random, bound = 0, symmetry = 'rot180', solution = null } = {}) {
+export function generate(board, { rng: random = Math.random, bound = 0, symmetry = 'rot180', solution = null, accept = null } = {}) {
+  const ok = accept || (g => solvableWithin(board, g, bound));
   const sol = solution || solve(board, null, { limit: 1, rng: random }).solutions[0];
   if (!sol) return null;
 
@@ -621,7 +635,7 @@ export function generate(board, { rng: random = Math.random, bound = 0, symmetry
   const givens = Int8Array.from(sol);
   for (const group of groups) {
     for (const i of group) givens[i] = -1;
-    if (!solvableWithin(board, givens, bound)) for (const i of group) givens[i] = sol[i];
+    if (!ok(givens)) for (const i of group) givens[i] = sol[i];
   }
   return { givens, solution: sol };
 }

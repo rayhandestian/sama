@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Board, parse, format, solve, deduce, rate, solvableWithin, generate, rng } from '../src/engine.js';
+import { Board, parse, format, solve, deduce, rate, solvableWithin, generate, rng, BOUNDS } from '../src/engine.js';
 
 const EASY = '....../....../....0./....../.2..0./2...2.';
 const TRICKY = '...1../.1..../....../.....2/....../1...0.';
@@ -31,7 +31,8 @@ test('rate finds the smallest what-if bound that solves the puzzle', () => {
   assert.ok(r.bound >= 2);
   assert.ok(r.whatifs >= 1);
   assert.ok(r.maxChain <= r.bound);
-  assert.equal(deduce(board, givens, { maxChain: r.bound - 1 }).solved, false);
+  const easier = BOUNDS[BOUNDS.indexOf(r.bound) - 1];
+  assert.equal(deduce(board, givens, { maxChain: easier }).solved, false);
   assert.equal(deduce(board, givens, { maxChain: r.bound }).solved, true);
 });
 
@@ -114,4 +115,17 @@ test('generate returns null for a board that admits no Sama grid', () => {
   const { board } = parse('...../##.##');
   assert.equal(solve(board, null, { limit: 1 }).count, 0);
   assert.equal(generate(board, { rng: rng(1) }), null);
+});
+
+test('generate keeps only puzzles the accept callback approves of', () => {
+  const board = new Board(6, 6);
+  // "gentle": counting only, and never a round with just one thing to find
+  const accept = g => {
+    const res = deduce(board, g, { maxChain: 0 });
+    return res.solved && res.grade.minOpen >= 2;
+  };
+  const p = generate(board, { rng: rng(8), accept });
+  const g = deduce(board, p.givens, { maxChain: 0 });
+  assert.equal(g.solved, true);
+  assert.ok(g.grade.minOpen >= 2);
 });
