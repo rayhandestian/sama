@@ -1,0 +1,13 @@
+{
+  "name": "sama",
+  "version": "1.0.0",
+  "description": "Sama: a logic puzzle where every number counts the neighbours that match it.",
+  "type": "module",
+  "license": "CC0-1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "build": "node tools/build.js",
+    "book": "node tools/make-book.js"
+  }
+}
