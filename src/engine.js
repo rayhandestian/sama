@@ -287,3 +287,341 @@ export function solve(board, givens, { limit = 2, rng: random = null } = {}) {
   search(dom0);
   return { count: solutions.length, solutions };
 }
+
+// ---------------------------------------------------------------------------
+// Deduction the way a person does it
+// ---------------------------------------------------------------------------
+
+/**
+ * Every elimination that counting can make right now, without applying any.
+ * Each is {kind, pivot, cell, v, removed}; `removed` is a candidate mask.
+ * Duplicates (the same candidate removed for two reasons) are reported once.
+ */
+export function available(board, dom) {
+  const out = [];
+  const seen = new Uint8Array(board.n);
+  const add = (kind, pivot, cell, v, removed) => {
+    removed &= ~seen[cell];
+    if (!removed) return;
+    seen[cell] |= removed;
+    out.push({ kind, pivot, cell, v, removed });
+  };
+  const tally = (c, bit) => {
+    let must = 0;
+    let may = 0;
+    for (const x of board.nb[c]) {
+      if (dom[x] & bit) {
+        may++;
+        if (dom[x] === bit) must++;
+      }
+    }
+    return [must, may];
+  };
+  // statements about a decided cell first: they read most naturally as hints
+  for (const c of board.live) {
+    const v = valueOf(dom[c]);
+    if (v < 0) continue;
+    const bit = 1 << v;
+    const [must, may] = tally(c, bit);
+    if (must === may) continue;
+    if (must === v) {
+      for (const x of board.nb[c]) if ((dom[x] & bit) && dom[x] !== bit) add('full', c, x, v, bit);
+    } else if (may === v) {
+      for (const x of board.nb[c]) if ((dom[x] & bit) && dom[x] !== bit) add('need', c, x, v, dom[x] & ~bit);
+    }
+  }
+  for (const c of board.live) {
+    for (const v of VALUES) {
+      const bit = 1 << v;
+      if (!(dom[c] & bit)) continue;
+      const [must, may] = tally(c, bit);
+      if (may < v) add('few', c, c, v, bit);
+      else if (must > v) add('many', c, c, v, bit);
+    }
+  }
+  return out;
+}
+
+function newTrace(n) {
+  return { events: [], elimBy: new Int32Array(n * 3).fill(-1), dead: -1 };
+}
+
+/**
+ * Given a traced propagation that ended in a contradiction, keep only the
+ * eliminations the contradiction actually rests on, in the order they happened.
+ */
+function chainOf(board, start, trace) {
+  const { events, elimBy, dead } = trace;
+  const needed = new Set();
+  const stack = [];
+  const lacks = (x, u, before) =>
+    !(start[x] & (1 << u)) || (elimBy[x * 3 + u] >= 0 && elimBy[x * 3 + u] < before);
+  const want = (x, u, before) => {
+    if (!(start[x] & (1 << u))) return; // never had it: a fact, not a consequence
+    const e = elimBy[x * 3 + u];
+    if (e >= 0 && e < before && !needed.has(e)) {
+      needed.add(e);
+      stack.push(e);
+    }
+  };
+  const wantDecided = (x, v, before) => {
+    for (const u of VALUES) if (u !== v) want(x, u, before);
+  };
+  const decided = (x, v, before) => VALUES.every(u => u === v || lacks(x, u, before));
+
+  for (const u of VALUES) want(dead, u, events.length);
+  while (stack.length) {
+    const e = stack.pop();
+    const { kind, pivot, cell, v } = events[e];
+    if (kind === 'few') {
+      for (const x of board.nb[cell]) want(x, v, e);
+    } else if (kind === 'many') {
+      for (const x of board.nb[cell]) if (decided(x, v, e)) wantDecided(x, v, e);
+    } else if (kind === 'full') {
+      wantDecided(pivot, v, e);
+      for (const y of board.nb[pivot]) if (y !== cell && decided(y, v, e)) wantDecided(y, v, e);
+    } else {
+      wantDecided(pivot, v, e);
+      for (const y of board.nb[pivot]) want(y, v, e);
+    }
+  }
+  return [...needed].sort((a, b) => a - b).map(e => events[e]);
+}
+
+/**
+ * Every "what if" that counting refutes: assume a candidate, follow the
+ * consequences, hit a contradiction. Each entry carries the chain of
+ * eliminations the contradiction rests on.
+ */
+export function whatIfs(board, dom) {
+  const out = [];
+  for (const c of board.live) {
+    if (valueOf(dom[c]) >= 0) continue;
+    for (const v of VALUES) {
+      if (!((dom[c] >> v) & 1)) continue;
+      const start = dom.slice();
+      start[c] = 1 << v;
+      const work = start.slice();
+      const trace = newTrace(board.n);
+      if (propagate(board, work, [c, ...board.nb[c]], trace)) continue;
+      const chain = chainOf(board, start, trace);
+      out.push({ type: 'whatif', cell: c, v, removed: 1 << v, chain, dead: trace.dead });
+    }
+  }
+  return out;
+}
+
+/** Assume cell = v and count: returns the refuting what-if step, or null if no contradiction. */
+function refute(board, dom, cell, v) {
+  const start = dom.slice();
+  start[cell] = 1 << v;
+  const work = start.slice();
+  const trace = newTrace(board.n);
+  if (propagate(board, work, [cell, ...board.nb[cell]], trace)) return null;
+  return { type: 'whatif', cell, v, removed: 1 << v, chain: chainOf(board, start, trace), dead: trace.dead };
+}
+
+/**
+ * The what-if a sensible person would try first: one whose conclusion settles
+ * at least one cell if there is any, then the shortest chain, then the biggest gain.
+ */
+export function findWhatIf(board, dom, maxChain = Infinity) {
+  let best = null;
+  let bestKey = null;
+  for (const w of whatIfs(board, dom)) {
+    if (w.chain.length > maxChain) continue;
+    const work = dom.slice();
+    work[w.cell] &= ~w.removed;
+    propagate(board, work, [w.cell, ...board.nb[w.cell]]);
+    let gain = 0;
+    for (const i of board.live) if (valueOf(work[i]) >= 0 && valueOf(dom[i]) < 0) gain++;
+    const key = [gain > 0 ? 0 : 1, w.chain.length, -gain];
+    if (!best || key[0] < bestKey[0] || (key[0] === bestKey[0] && (key[1] < bestKey[1] || (key[1] === bestKey[1] && key[2] < bestKey[2])))) {
+      best = w;
+      bestKey = key;
+    }
+  }
+  return best;
+}
+
+/** Apply every available counting elimination, round by round. Returns false on contradiction. */
+function countRounds(board, dom, steps, grade) {
+  for (;;) {
+    const batch = available(board, dom);
+    if (!batch.length) return true;
+    grade.rounds++;
+    grade.minOpen = Math.min(grade.minOpen, batch.length);
+    grade.counts += batch.length;
+    for (const ev of batch) {
+      dom[ev.cell] &= ~ev.removed;
+      steps.push({ type: 'count', round: grade.rounds, ...ev });
+      if (dom[ev.cell] === 0) return false;
+    }
+  }
+}
+
+const allDecided = (board, dom) => board.live.every(i => valueOf(dom[i]) >= 0);
+
+/**
+ * Replay a solve using only the given what-ifs (as [cell, v] pairs, in order),
+ * re-deriving each one at the point it is used. Null if any of them no longer
+ * goes through or the grid is not finished at the end.
+ */
+function replay(board, givens, picks, maxChain) {
+  const dom = domains(board, givens);
+  const steps = [];
+  const grade = { whatifs: 0, maxChain: 0, sumChain: 0, rounds: 0, minOpen: Infinity, counts: 0 };
+  if (!countRounds(board, dom, steps, grade)) return null;
+  for (const [cell, v] of picks) {
+    if (!((dom[cell] >> v) & 1)) continue; // counting got there first
+    const w = refute(board, dom, cell, v);
+    if (!w || w.chain.length > maxChain) return null;
+    steps.push(w);
+    dom[cell] &= ~w.removed;
+    grade.whatifs++;
+    grade.sumChain += w.chain.length;
+    grade.maxChain = Math.max(grade.maxChain, w.chain.length);
+    if (!countRounds(board, dom, steps, grade)) return null;
+  }
+  if (!allDecided(board, dom)) return null;
+  return { dom, steps, grade };
+}
+
+/**
+ * Solve by counting, falling back to what-ifs when counting stalls.
+ * Never guesses: every step is a proof. `maxChain` caps how long a what-if may be.
+ * What-ifs that turn out not to be needed are dropped from the final account.
+ *
+ * grade: whatifs   number of what-ifs needed
+ *        maxChain  longest what-if chain (0 when counting suffices)
+ *        sumChain  total what-if chain length
+ *        rounds    rounds of counting, applying everything available each round
+ *        minOpen   fewest eliminations on offer in any round (1 = a strict bottleneck)
+ *        counts    total counting eliminations
+ */
+export function deduce(board, givens, { maxChain = Infinity } = {}) {
+  let dom = domains(board, givens);
+  let steps = [];
+  let grade = { whatifs: 0, maxChain: 0, sumChain: 0, rounds: 0, minOpen: Infinity, counts: 0 };
+  const picks = [];
+  let contradiction = !countRounds(board, dom, steps, grade);
+  while (!contradiction && !allDecided(board, dom) && maxChain > 0) {
+    const w = findWhatIf(board, dom, maxChain);
+    if (!w) break;
+    picks.push([w.cell, w.v]);
+    steps.push(w);
+    dom[w.cell] &= ~w.removed;
+    contradiction = !countRounds(board, dom, steps, grade);
+  }
+  let solved = !contradiction && allDecided(board, dom);
+
+  if (solved && picks.length) {
+    // drop what-ifs the solve can do without, latest first
+    let kept = picks;
+    let best = replay(board, givens, kept, maxChain);
+    for (let k = kept.length - 1; k >= 0; k--) {
+      const trial = kept.filter((_, j) => j !== k);
+      const r = replay(board, givens, trial, maxChain);
+      if (r) {
+        kept = trial;
+        best = r;
+      }
+    }
+    if (best) ({ dom, steps, grade } = best);
+  }
+  if (grade.minOpen === Infinity) grade.minOpen = 0;
+
+  const values = new Int8Array(board.n).fill(-1);
+  for (const i of board.live) values[i] = valueOf(dom[i]);
+  return { solved, contradiction, values, dom, steps, grade };
+}
+
+/**
+ * The next deduction from a partly filled grid (blanks are -1), or null when
+ * nothing is left to deduce. Assumes the filled cells are correct.
+ */
+export function nextStep(board, values, dom = null) {
+  dom = dom || domains(board, values);
+  const batch = available(board, dom);
+  if (batch.length) return { type: 'count', ...batch[0] };
+  if (board.live.every(i => valueOf(dom[i]) >= 0)) return null;
+  return findWhatIf(board, dom);
+}
+
+// ---------------------------------------------------------------------------
+// Rating and generating
+// ---------------------------------------------------------------------------
+
+/**
+ * Can the puzzle be finished using counting plus what-ifs whose chains are at
+ * most `bound` long? (bound 0 = counting only.) Faster than deduce: no bookkeeping.
+ */
+export function solvableWithin(board, givens, bound) {
+  const dom = domains(board, givens);
+  if (!propagate(board, dom)) return false;
+  for (;;) {
+    if (allDecided(board, dom)) return true;
+    if (bound <= 0) return false;
+    let progress = false;
+    for (const c of board.live) {
+      if (valueOf(dom[c]) >= 0) continue;
+      for (const v of VALUES) {
+        if (!((dom[c] >> v) & 1)) continue;
+        const w = refute(board, dom, c, v);
+        if (!w || w.chain.length > bound) continue;
+        dom[c] &= ~w.removed;
+        if (!propagate(board, dom, [c, ...board.nb[c]])) return false;
+        progress = true;
+      }
+    }
+    if (!progress) return false;
+  }
+}
+
+const BOUNDS = [0, 2, 3, 4, 6, 8, 12];
+
+/**
+ * How hard is the puzzle? Finds the smallest what-if bound that solves it and
+ * returns that solve's grade plus `bound`. Null if even the largest bound fails.
+ */
+export function rate(board, givens, cap = 12) {
+  for (const bound of BOUNDS) {
+    if (bound > cap) break;
+    const res = deduce(board, givens, { maxChain: bound });
+    if (res.solved) return { bound, ...res.grade };
+  }
+  return null;
+}
+
+/**
+ * Make a puzzle: take a solution, then remove givens (in symmetric groups) for
+ * as long as the puzzle stays solvable within `bound`.
+ * @returns {{givens: Int8Array, solution: Int8Array} | null} null if the board has no Sama grid
+ */
+export function generate(board, { rng: random = Math.random, bound = 0, symmetry = 'rot180', solution = null } = {}) {
+  const sol = solution || solve(board, null, { limit: 1, rng: random }).solutions[0];
+  if (!sol) return null;
+
+  const partner = i => {
+    if (symmetry === 'none') return i;
+    const j = board.n - 1 - i; // half-turn
+    return board.hole[j] ? i : j;
+  };
+  const groups = [];
+  for (const i of board.live) {
+    const j = partner(i);
+    if (j === i) groups.push([i]);
+    else if (i < j) groups.push([i, j]);
+  }
+  for (let k = groups.length - 1; k > 0; k--) {
+    const j = (random() * (k + 1)) | 0;
+    [groups[k], groups[j]] = [groups[j], groups[k]];
+  }
+
+  const givens = Int8Array.from(sol);
+  for (const group of groups) {
+    for (const i of group) givens[i] = -1;
+    if (!solvableWithin(board, givens, bound)) for (const i of group) givens[i] = sol[i];
+  }
+  return { givens, solution: sol };
+}

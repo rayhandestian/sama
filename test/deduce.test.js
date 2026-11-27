@@ -1,0 +1,123 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Board, parse, format, solve, deduce, nextStep, rng } from '../src/engine.js';
+
+const EASY = '....../....../....0./....../.2..0./2...2.';
+const EASY_SOLUTION = '011220/220221/221101/110222/221202/221222';
+// five givens; counting alone stalls after a dozen cells
+const TRICKY = '...1../.1..../....../.....2/....../1...0.';
+const TRICKY_SOLUTION = '222110/212222/210112/221022/121221/122201';
+
+test('deduce solves a counting-only puzzle using counting steps only', () => {
+  const { board, givens } = parse(EASY);
+  const res = deduce(board, givens);
+  assert.equal(res.solved, true);
+  assert.equal(format(board, res.values), EASY_SOLUTION);
+  assert.ok(res.steps.length > 0);
+  assert.ok(res.steps.every(s => s.type === 'count'));
+  assert.equal(res.grade.whatifs, 0);
+  assert.equal(res.grade.maxChain, 0);
+});
+
+test('deduce falls back to what-if reasoning when counting stalls', () => {
+  const { board, givens } = parse(TRICKY);
+  const res = deduce(board, givens);
+  assert.equal(res.solved, true);
+  assert.equal(format(board, res.values), TRICKY_SOLUTION);
+  const whatifs = res.steps.filter(s => s.type === 'whatif');
+  assert.ok(whatifs.length >= 1);
+  assert.equal(res.grade.whatifs, whatifs.length);
+  assert.equal(res.grade.maxChain, Math.max(...whatifs.map(s => s.chain.length)));
+});
+
+test('a what-if never rules out the true value, and its chain ends at the dead cell', () => {
+  const { board, givens } = parse(TRICKY);
+  const sol = parse(TRICKY_SOLUTION).givens;
+  for (const s of deduce(board, givens).steps) {
+    if (s.type !== 'whatif') continue;
+    assert.notEqual(sol[s.cell], s.v, 'assumed value must be false');
+    assert.ok(s.chain.length >= 1);
+    assert.equal(s.chain[s.chain.length - 1].cell, s.dead);
+  }
+});
+
+test('counting steps never rule out the true value', () => {
+  const { board, givens } = parse(TRICKY);
+  const sol = parse(TRICKY_SOLUTION).givens;
+  for (const s of deduce(board, givens).steps) {
+    if (s.type !== 'count') continue;
+    assert.equal((s.removed >> sol[s.cell]) & 1, 0);
+  }
+});
+
+test('with a chain limit of zero deduce refuses what-ifs and reports unsolved', () => {
+  const { board, givens } = parse(TRICKY);
+  const res = deduce(board, givens, { maxChain: 0 });
+  assert.equal(res.solved, false);
+  assert.ok(res.steps.every(s => s.type === 'count'));
+});
+
+test('deduce does not claim to solve a puzzle with several solutions', () => {
+  const board = new Board(3, 3);
+  assert.equal(deduce(board, null).solved, false);
+});
+
+test('deduce is sound on random puzzles: whenever it says solved, the exact solver agrees', () => {
+  const random = rng(5);
+  const board = new Board(6, 6);
+  let solvedSome = 0;
+  for (let t = 0; t < 40; t++) {
+    const sol = solve(board, null, { limit: 1, rng: random }).solutions[0];
+    const givens = sol.map(v => (random() < 0.3 ? v : -1));
+    const res = deduce(board, givens);
+    const exact = solve(board, givens, { limit: 2 });
+    if (res.solved) {
+      solvedSome++;
+      assert.equal(exact.count, 1);
+      assert.equal(format(board, res.values), format(board, sol));
+    } else {
+      assert.ok(exact.count >= 1);
+    }
+  }
+  assert.ok(solvedSome > 5);
+});
+
+test('nextStep gives the first available deduction from a partly filled grid', () => {
+  const { board, givens } = parse(EASY);
+  const step = nextStep(board, givens);
+  assert.equal(step.type, 'count');
+  const sol = parse(EASY_SOLUTION).givens;
+  assert.equal((step.removed >> sol[step.cell]) & 1, 0);
+});
+
+test('nextStep returns null on a finished grid', () => {
+  const { board, givens } = parse(EASY_SOLUTION);
+  assert.equal(nextStep(board, givens), null);
+});
+
+test('the grade counts rounds of counting: a longer chain of consequences means more rounds', () => {
+  const { board, givens } = parse(EASY);
+  const g = deduce(board, givens).grade;
+  assert.ok(g.rounds >= 5, `rounds = ${g.rounds}`);
+  assert.ok(g.minOpen >= 1);
+});
+
+test('among equally short what-ifs deduce takes the one that unlocks the most, so few are needed', () => {
+  const { board, givens } = parse(TRICKY);
+  const res = deduce(board, givens);
+  assert.ok(res.grade.whatifs <= 9, `needed ${res.grade.whatifs} what-ifs`);
+});
+
+test('whatIfs lists every candidate that counting refutes, each with its chain', async () => {
+  const { whatIfs, domains, propagate } = await import('../src/engine.js');
+  const { board, givens } = parse(TRICKY);
+  const sol = parse(TRICKY_SOLUTION).givens;
+  const dom = domains(board, givens);
+  propagate(board, dom);
+  const list = whatIfs(board, dom);
+  assert.ok(list.length >= 5);
+  for (const w of list) {
+    assert.notEqual(sol[w.cell], w.v);
+    assert.ok(w.chain.length >= 2);
+  }
+});
