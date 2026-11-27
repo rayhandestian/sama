@@ -129,3 +129,26 @@ test('generate keeps only puzzles the accept callback approves of', () => {
   assert.equal(g.solved, true);
   assert.ok(g.grade.minOpen >= 2);
 });
+
+test('generate can start from an existing puzzle and only ever removes givens from it', () => {
+  const board = new Board(8, 8);
+  const base = generate(board, { rng: rng(21), bound: 0 });
+  const harder = generate(board, { rng: rng(22), bound: 4, solution: base.solution, from: base.givens });
+  let removed = 0;
+  for (const i of board.live) {
+    if (harder.givens[i] >= 0) assert.equal(base.givens[i], harder.givens[i]);
+    else if (base.givens[i] >= 0) removed++;
+  }
+  assert.ok(removed > 0);
+  assert.equal(solve(board, harder.givens, { limit: 2 }).count, 1);
+});
+
+test('maxRemovals caps how many symmetric groups are taken away', () => {
+  const board = new Board(8, 8);
+  const base = generate(board, { rng: rng(21), bound: 0 });
+  const harder = generate(board, { rng: rng(22), bound: 4, solution: base.solution, from: base.givens, maxRemovals: 1 });
+  const count = g => g.filter(v => v >= 0).length;
+  const diff = count(base.givens) - count(harder.givens);
+  assert.ok(diff >= 1 && diff <= 2, `removed ${diff} givens`);
+  for (const i of board.live) if (harder.givens[i] >= 0) assert.equal(base.givens[i], harder.givens[i]);
+});

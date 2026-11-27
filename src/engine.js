@@ -608,10 +608,12 @@ export function rate(board, givens, cap = 12) {
 /**
  * Make a puzzle: take a solution, then remove givens (in symmetric groups) for
  * as long as the puzzle stays acceptable. By default "acceptable" means solvable
- * within `bound`; pass `accept(givens)` for anything finer.
+ * within `bound`; pass `accept(givens)` for anything finer. `from` starts from an
+ * existing puzzle on the same solution instead of the full grid, and `maxRemovals`
+ * stops after that many groups have gone.
  * @returns {{givens: Int8Array, solution: Int8Array} | null} null if the board has no Sama grid
  */
-export function generate(board, { rng: random = Math.random, bound = 0, symmetry = 'rot180', solution = null, accept = null } = {}) {
+export function generate(board, { rng: random = Math.random, bound = 0, symmetry = 'rot180', solution = null, accept = null, from = null, maxRemovals = Infinity } = {}) {
   const ok = accept || (g => solvableWithin(board, g, bound));
   const sol = solution || solve(board, null, { limit: 1, rng: random }).solutions[0];
   if (!sol) return null;
@@ -632,10 +634,15 @@ export function generate(board, { rng: random = Math.random, bound = 0, symmetry
     [groups[k], groups[j]] = [groups[j], groups[k]];
   }
 
-  const givens = Int8Array.from(sol);
+  const givens = Int8Array.from(from || sol);
+  let removals = 0;
   for (const group of groups) {
+    if (removals >= maxRemovals) break;
+    if (group.every(i => givens[i] < 0)) continue;
+    const before = group.map(i => givens[i]);
     for (const i of group) givens[i] = -1;
-    if (!ok(givens)) for (const i of group) givens[i] = sol[i];
+    if (ok(givens)) removals++;
+    else group.forEach((i, k) => (givens[i] = before[k]));
   }
   return { givens, solution: sol };
 }
