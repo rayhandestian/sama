@@ -110,3 +110,10 @@ test('boardSvg wraps the drawing in a standalone svg sized to the board', () => 
   const svg = boardSvg(board, { values: givens, givens });
   assert.match(svg, /^<svg[^>]*viewBox="0 0 300 200"/);
 });
+
+test('labels can be shown without dimming the other cells', () => {
+  const { board, givens } = parse('0../.../...');
+  const svg = drawBoard(board, { values: givens, givens, labels: [{ cell: 0, label: 'A' }], dim: false });
+  assert.equal(count(svg, /class="badge"/g), 1);
+  assert.equal(count(svg, /class="dim"/g), 0);
+});

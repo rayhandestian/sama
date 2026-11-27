@@ -1313,14 +1313,14 @@ function cellState(board, values, i) {
  * @param {Int8Array} o.values  current numbers (-1 blank)
  * @param {Int8Array} o.givens  the puzzle's givens (-1 where the player fills in)
  * @param {Uint8Array} [o.notes] per cell, bit v set = "not v"; drawn as struck-through numbers
- * @param {{cell:number,label:string}[]} [o.labels] lettered badges; other cells are dimmed
+ * @param {{cell:number,label:string}[]} [o.labels] lettered badges; other cells are dimmed unless o.dim is false
  * @param {number[]} [o.wrong] cells to outline as mistakes
  * @param {number} [o.cursor] cell with the keyboard cursor
  * @param {boolean} [o.assist] draw hollow and red states (default true)
  * @param {number} [o.range] how many numbers are in play for notes: 5 (0..4) or 3 (0..2)
  * @param {boolean} [o.won] stagger a pop animation across the tokens
  */
-function drawBoard(board, { values, givens, notes = null, labels = null, wrong = null, cursor = -1, assist = true, range = 5, won = false } = {}) {
+function drawBoard(board, { values, givens, notes = null, labels = null, dim = true, wrong = null, cursor = -1, assist = true, range = 5, won = false } = {}) {
   const { w } = board;
   const xy = i => [(i % w) * CELL, ((i / w) | 0) * CELL];
   const out = [];
@@ -1400,7 +1400,7 @@ function drawBoard(board, { values, givens, notes = null, labels = null, wrong =
   if (labels) {
     const named = new Set(labels.map(l => l.cell));
     for (const i of board.live) {
-      if (named.has(i)) continue;
+      if (named.has(i) || !dim) continue;
       const [x, y] = xy(i);
       out.push(`<rect class="dim" x="${x}" y="${y}" width="${CELL}" height="${CELL}" fill="${COLORS.page}" fill-opacity=".55"/>`);
     }
