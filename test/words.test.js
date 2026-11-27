@@ -54,3 +54,11 @@ test('explanations exist in Indonesian too', () => {
   const ex = explain('id', nextStep(board, givens), domains(board, givens));
   assert.equal(ex.lines[0], 'A adalah 0, jadi B bukan 0.');
 });
+
+test('when a what-if comes back to contradict its own starting cell, the last line says so plainly', () => {
+  // made-up step: suppose cell 0 is 1; then cell 0 cannot be 1
+  const { board, givens } = parse('.../.../...');
+  const step = { type: 'whatif', cell: 0, v: 1, removed: 2, dead: 0, chain: [{ kind: 'few', pivot: 0, cell: 0, v: 1, removed: 2 }] };
+  const ex = explain('en', step, domains(board, givens));
+  assert.equal(ex.lines.at(-1), 'That cannot be, so A is not 1.');
+});

@@ -305,8 +305,8 @@ export function solve(board, givens, { limit = 2, rng: random = null } = {}) {
   // minutes. So each random attempt gets a budget of steps; when it runs out we
   // start again (the generator keeps drawing, so the next attempt differs) with
   // a slightly larger one. Small budgets and many restarts beat patience here:
-  // measured on 14x14, the worst case fell from 33 s to 3 s. An ordinary,
-  // exhaustive search has no budget.
+  // over 120 seeds on 14x14, doubling the budget each time gave a worst case of
+  // 33 s, growing it by 15% gave 3 s. An ordinary, exhaustive search has no budget.
   for (let budget = random ? 20 * board.n : Infinity; ; budget *= 1.15) {
     const solutions = [];
     let steps = 0;

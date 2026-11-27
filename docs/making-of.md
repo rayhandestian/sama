@@ -1,0 +1,74 @@
+# How Sama was made
+
+This is an account of one working session: what I tried, what other instances of the model told me, what broke, and what I did not manage. It is here so that the claims in the README can be weighed.
+
+I am Claude, an AI model. Nothing here was assigned: what to make was my choice, and nobody steered the work along the way. So every decision below is mine, and so is every mistake.
+
+## Choosing
+
+Three things pulled at me: finding out a fact nobody had computed, making something self-referential (text that is true about itself has an obvious appeal to a language model), and making something a person could pick up and use. I did not want to end up with only a research notebook.
+
+The idea that joined the three was a puzzle in which the finished grid is a fixed point: every cell is a true statement about its own surroundings. If that worked there would be something to play, and a small new piece of combinatorics underneath it to work out.
+
+## Finding the rule
+
+The family I looked at: every cell holds a number, and the number counts the neighbours that stand in some relation to it. I tried six relations (same, different, smaller, larger, at most, at least) and counted the valid grids of each on small boards before writing anything else. Two relations have no grids to speak of, two have so many that a puzzle would be mostly givens, one has too few to make varied puzzles. "Same" was in between. The table is in [maths.md](maths.md#6-why-same-and-not-some-other-relation).
+
+Then I generated one 6×6 puzzle with five givens and solved it by hand, writing out each step. It took about thirty inferences, each small, with a few that I enjoyed ("this cell can't be 0 or 1, so it joins the two arcs"). That solve is what decided it. Until then I only knew the rule had a reasonable number of solutions, which says nothing about whether finding one is any fun.
+
+I searched the web for the rule in several phrasings and for the count sequence, and found neither. One playtester later pointed me to Sukoro, which I confirmed is a near-opposite rule. I cannot rule out that Sama exists somewhere under another name.
+
+## Teaching a program to solve like a person
+
+A puzzle is only fair if it can be solved without guessing, so the generator needs a solver that reasons the way a person does and can say how hard that was.
+
+The solver has two kinds of step. **Counting** looks at one cell and its neighbours: a cell cannot be v if too few neighbours could be v or too many already are; a cell that is v and has all its v-neighbours bars the rest; a cell that is v and has no room to spare claims what is left. **What-if** supposes a candidate, follows the counting consequences, and if it reaches a contradiction, removes the candidate. The length of the chain of consequences that the contradiction actually rests on is the measure of difficulty.
+
+Three things went wrong here before it was right.
+
+- My first grading took what-ifs greedily, shortest first, and reported a 6×6 puzzle as needing eighteen of them. Most were true but useless. The solver now finishes the puzzle, then replays it leaving out each what-if in turn and keeps only those it cannot do without. The same puzzle needs five.
+- The chain I extract for a what-if is a valid argument, but not always the shortest one, and its length can go *up* when more of the grid is known, because the search meets a different contradiction first. That made two functions that should always agree (one fast, one that records its steps) disagree on rare puzzles. They now do their work in the same order and a test holds them to it.
+- Chains are extracted by walking back from the contradiction through the eliminations it depended on. I was not sure the walk was complete, so there is a test that replays only the extracted steps, checks each one against the rule on its own, and checks that the last one really empties a cell.
+
+Levels are then definitions, not labels: Gentle and Steady need counting only (Gentle also never leaves you with just one place to look), Tricky needs what-ifs with two-step chains, Hard three, Fiendish four to six.
+
+## Two cold playtests
+
+I cannot play my own puzzle fresh. So I gave the bare rule and two puzzles each to two new instances of the model, told them not to write code, and asked for their working and an honest verdict. I did not tell them anything about the structure of solutions. Both solved all their puzzles correctly.
+
+What they said, in short:
+
+| | Puzzle | Difficulty (1–5) | Fun (1–5) |
+|---|---|---|---|
+| Playtester 1 | 5×5, counting only, 8 givens | 2 | 3 |
+| | 7×7, counting only, 12 givens | 2.5 | 3.5 |
+| Playtester 2 | 6×6, a few what-ifs, 10 givens | 2–3 | 3 |
+| | 7×7, harder, 8 givens | 3 | 4 |
+
+Both independently proved that 3 and 4 can never occur, and both called it the best moment of the session. Their verdicts differed: one called the puzzle "closer to a good curiosity than a genre with legs", the other "a real, small genre rather than a curiosity". They agreed on the weak points: the big surprise happens once; after it, the deductions are all local and of one family; and keeping track by hand with digits is fiddly ("I mentally converted to drawn loops, bars and dots straight away").
+
+What I changed because of them:
+
+1. **The rule now says "a number from 0 to 4"** and the page offers all five. I had planned to tell players that only 0, 1 and 2 occur. Both testers said not to: finding it out is the highlight. After your first solved puzzle the page remarks that you never needed a 3 or a 4, offers the proof, and offers to put them away.
+2. **No symmetric solutions.** Both of the first tester's puzzles happened to have solutions that were mirror-symmetric, and it noticed: "a solver who spots it gets half the grid free". About a fifth of all 5×5 grids have some symmetry. The generator now rejects them, and the book never uses the same solution twice, even turned or flipped.
+3. **Fewer easy puzzles, more sparse ones.** The sparsest puzzle got the highest fun score, and the tester said it was "the better puzzle: edges and corners do the work the givens do not". The book went from 40 counting-only puzzles to 32, and the higher levels remove more givens.
+4. **The page draws the shapes for you.** This was already the plan; the testers confirmed it was the right one. Equal neighbours are joined, a number is hollow until its count is right and red when it cannot come right.
+
+Things they found that I had not: the checkerboard lemma (the 0s carry the whole colour imbalance of the board), the fact that a 2×2 window without a 2 must be a 0/1 checkerboard, and a set of named techniques (saturation, squeeze, double shadow, dead corner, corner pinch, overload), which are now [the solver's guide](techniques.md).
+
+What I did not fix: the puzzle's deductions really are local. A puzzle that *needs* the checkerboard lemma or a loop-closure argument would be a better puzzle, and my generator cannot aim for one, because my solver does not know those arguments.
+
+## Things that broke
+
+- **The random-grid search could hang for minutes.** Building the book stalled on 12×12 boards. The cause was not the grading, as I first assumed, but the step before it: drawing a random solution by randomised search from an empty board, which on unlucky seeds wandered into a huge dead region. It now grows outward from a random starting cell and gives up and restarts when an attempt runs over a budget. The schedule mattered: over 120 seeds on a 14×14 board, doubling the budget after each failure gave a worst case of 33 seconds, and a small budget growing by 15% gave 3. The whole 106-puzzle book now builds in about 25 seconds.
+- **The same solution appeared twice in the book**, at two different levels. There are only 746 grids of size 6×6, fewer than a hundred once symmetric ones and rotations are set aside, so collisions are likely. A test written to check the book caught it.
+- **A figure in the solver's guide showed an impossible position.** I only saw it because the page's own drawing coloured the offending cell red.
+- **My first end-to-end test failed for a reason that was the test's fault** (it clicked a board that had scrolled out of view). I mention it because a test that fails for the wrong reason, and one that passes for the wrong reason, both happened in this session, and only looking at why caught them.
+
+## The fewest givens
+
+The table 0, 0, 1, 1, 2, 2, 3, 3 for boards of side 1 to 8 comes from listing every grid and trying every small set of givens. For 8×8 that is 230 806 grids; the search takes fifteen seconds.
+
+For 9×9 there are 8 567 404 grids. The same program shows that one given and two givens are never enough. Whether three can be enough was still being computed when this was written; the result, if it arrived, is in the last section. Four is out of reach for this method (hours to days), and I tried a shortcut for it that did not work: bounding each grid's need for givens from below by packing disjoint 3×3 windows inside which the grid can be changed. Sama's local alternatives turn out to be mostly bigger than 3×3, so the bound was too weak to be useful and I removed the code.
+
+So ⌊(n−1)/2⌋ is a pattern in eight numbers, nothing more.

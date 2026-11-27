@@ -100,7 +100,7 @@ test('with 3 and 4 put away, notes about them are not drawn', () => {
 
 test('a 2x2 block of equal numbers is drawn without a hole in the middle', () => {
   const { board, givens } = parse('22/22');
-  assert.equal(count(drawBoard(board, { values: givens, givens }), /class="fill"/g), 4);
+  assert.equal(count(drawBoard(board, { values: givens, givens }), /class="fill"/g), 1);
   const ring = parse('222/2.2/222');
   assert.equal(count(drawBoard(ring.board, { values: ring.givens, givens: ring.givens }), /class="fill"/g), 0);
 });

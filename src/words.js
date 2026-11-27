@@ -55,6 +55,7 @@ export const STRINGS = {
     hintSo: 'So {x} is {v}.',
     hintSuppose: 'Suppose {a} were {v}.',
     hintDead: 'Now {d} has no number left, so {a} is not {v}.',
+    hintDeadSelf: 'That cannot be, so {a} is not {v}.',
     full0: '{p} is 0, so {x} is not 0.',
     full1: '{p} is 1 and already has its partner, so {x} is not 1.',
     full2: '{p} is 2 and already touches two 2s, so {x} is not 2.',
@@ -141,6 +142,7 @@ export const STRINGS = {
     hintSo: 'Jadi {x} adalah {v}.',
     hintSuppose: 'Andaikan {a} adalah {v}.',
     hintDead: 'Sekarang {d} tidak punya angka yang mungkin, jadi {a} bukan {v}.',
+    hintDeadSelf: 'Itu mustahil, jadi {a} bukan {v}.',
     full0: '{p} adalah 0, jadi {x} bukan 0.',
     full1: '{p} adalah 1 dan sudah punya pasangan, jadi {x} bukan 1.',
     full2: '{p} adalah 2 dan sudah bersebelahan dengan dua angka 2, jadi {x} bukan 2.',
@@ -223,7 +225,7 @@ export function explain(lang, step, dom) {
       if (valueOf(d[ev.cell]) >= 0 && ev.kind !== 'need') line += ' ' + t(lang, 'hintSo', { x: name(ev.cell), v: valueOf(d[ev.cell]) });
       lines.push(line);
     }
-    lines.push(t(lang, 'hintDead', { d: name(step.dead), a: name(step.cell), v: step.v }));
+    lines.push(t(lang, step.dead === step.cell ? 'hintDeadSelf' : 'hintDead', { d: name(step.dead), a: name(step.cell), v: step.v }));
   }
   return { labels, lines, result };
 }

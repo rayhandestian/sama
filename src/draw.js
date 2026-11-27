@@ -105,16 +105,12 @@ export function drawBoard(board, { values, givens, notes = null, labels = null, 
       if (hollow) cores.push(rect(R - WALL, 'core', COLORS.paper));
     }
     // four equal numbers round a corner: close the little hole between their arms
+    // (drawn once, by the top-left cell of the four, so no seam can show)
     const r0 = (i / w) | 0;
     const c0 = i % w;
-    for (const [sr, sc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
-      const r1 = r0 + sr;
-      const c1 = c0 + sc;
-      if (r1 < 0 || c1 < 0 || r1 >= board.h || c1 >= w) continue;
-      if (values[r1 * w + c0] !== v || values[r0 * w + c1] !== v || values[r1 * w + c1] !== v) continue;
-      const gap = CELL / 2 - R;
-      // a hair over on every side so no seam shows between the four quarters
-      arms.push(`<rect class="fill" x="${sc > 0 ? cx + R - 0.5 : cx - CELL / 2 - 0.5}" y="${sr > 0 ? cy + R - 0.5 : cy - CELL / 2 - 0.5}" width="${gap + 1}" height="${gap + 1}" fill="${color}"/>`);
+    if (r0 + 1 < board.h && c0 + 1 < w && values[i + 1] === v && values[i + w] === v && values[i + w + 1] === v) {
+      const side = CELL - 2 * R + 1;
+      arms.push(`<rect class="fill" x="${cx + R - 0.5}" y="${cy + R - 0.5}" width="${side}" height="${side}" fill="${color}"/>`);
     }
     const delay = won ? ` style="--d:${(((i / w) | 0) + (i % w)) * 40}ms"` : '';
     out.push(`<g class="tok s-${assist ? state : 'plain'} v${v}"${delay}>${arms.join('')}<circle class="disc " cx="${cx}" cy="${cy}" r="${R}" fill="${color}"/></g>`);
