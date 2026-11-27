@@ -16,6 +16,7 @@ export const LEVELS = [
   { id: 4, key: 'hard', bound: 3, minBound: 3, maxWhatifs: 6, removals: 3 },
   { id: 5, key: 'fiendish', bound: 6, minBound: 4, maxWhatifs: 12, removals: 4 },
 ];
+// maxWhatifs and removals are for an 8x8 board; craft() scales them up for larger ones.
 
 /**
  * Try to make a puzzle of the given level from one seed.
@@ -25,6 +26,9 @@ export const LEVELS = [
 export function craft(levelId, rows, cols, seed) {
   const level = LEVELS[levelId - 1];
   const board = new Board(rows, cols);
+  // a bigger board has room for more hard spots: scale the allowances with its area
+  const scale = Math.max(1, (rows * cols) / 64);
+  const maxWhatifs = Math.round(level.maxWhatifs * scale);
   const random = rng(seed);
   let p;
   if (level.id === 1) {
@@ -37,13 +41,13 @@ export function craft(levelId, rows, cols, seed) {
     // start from a counting puzzle, then take a few more givens away for the harder levels
     p = generate(board, { rng: random, bound: 0 });
     if (level.bound > 0) {
-      p = generate(board, { rng: random, bound: level.bound, solution: p.solution, from: p.givens, maxRemovals: level.removals });
+      p = generate(board, { rng: random, bound: level.bound, solution: p.solution, from: p.givens, maxRemovals: Math.round(level.removals * scale) });
     }
   }
   // a symmetric solution gives half the grid away to anyone who notices
   if (symmetryOf(board, p.solution)) return null;
   const r = rate(board, p.givens, level.bound);
-  if (!r || r.bound < level.minBound || r.whatifs > level.maxWhatifs) return null;
+  if (!r || r.bound < level.minBound || r.whatifs > maxWhatifs) return null;
   if (level.bound > 0 && r.whatifs < 1) return null;
   return {
     seed,

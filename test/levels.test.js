@@ -41,7 +41,7 @@ for (const [level, lo, hi] of [[3, 2, 2], [4, 3, 3], [5, 4, 6]]) {
     const { board, givens } = parse(p.puzzle);
     const r = rate(board, givens);
     assert.ok(r.bound >= lo && r.bound <= hi, `bound ${r.bound}`);
-    assert.ok(r.whatifs >= 1 && r.whatifs <= LEVELS[level - 1].maxWhatifs, `whatifs ${r.whatifs}`);
+    assert.ok(r.whatifs >= 1 && r.whatifs <= LEVELS[level - 1].maxWhatifs, `whatifs ${r.whatifs}`); // 7x7 is under the 8x8 baseline, so no scaling
     assert.deepEqual(p.rating, { bound: r.bound, whatifs: r.whatifs, maxChain: r.maxChain, rounds: r.rounds, minOpen: r.minOpen });
   });
 }

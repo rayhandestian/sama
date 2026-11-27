@@ -106,3 +106,14 @@ test('a given 3 can never be satisfied, so the puzzle has no solution', () => {
   assert.equal(solve(board, givens, { limit: 2 }).count, 0);
   assert.equal(propagate(board, domains(board, givens)), false);
 });
+
+test('a random grid for a big board comes quickly whatever the seed', () => {
+  // random search on an empty board can thrash for minutes on an unlucky seed unless it restarts
+  const board = new Board(12, 12);
+  const t0 = Date.now();
+  for (let seed = 777400; seed < 777440; seed++) {
+    const s = solve(board, null, { limit: 1, rng: rng(seed) }).solutions[0];
+    assert.ok(isSama(board, s));
+  }
+  assert.ok(Date.now() - t0 < 10000, `took ${Date.now() - t0} ms`);
+});
