@@ -113,7 +113,7 @@ with sync_playwright() as p:
     pg.click('#notes')
     pg.click('#pad [data-brush="1"]')
     pg.mouse.click(*cell_xy(pg, r, c))
-    check('in notes mode a tap rules a number out', pg.locator('#board .note').count() == 1 and '1' not in pg.locator('#board .note').first.text_content())
+    check('in notes mode a tap rules a number out', pg.locator('#board .note').count() == 1 and pg.locator('#board .note').first.text_content() == '1' and pg.locator('#board .strike').count() == 1)
     pg.click('#notes')
 
     # keyboard

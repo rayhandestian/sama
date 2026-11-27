@@ -45,7 +45,7 @@ export function cellState(board, values, i) {
  * @param {object} o
  * @param {Int8Array} o.values  current numbers (-1 blank)
  * @param {Int8Array} o.givens  the puzzle's givens (-1 where the player fills in)
- * @param {Uint8Array} [o.notes] per cell, bit v set = "not v"
+ * @param {Uint8Array} [o.notes] per cell, bit v set = "not v"; drawn as struck-through numbers
  * @param {{cell:number,label:string}[]} [o.labels] lettered badges; other cells are dimmed
  * @param {number[]} [o.wrong] cells to outline as mistakes
  * @param {number} [o.cursor] cell with the keyboard cursor
@@ -73,9 +73,14 @@ export function drawBoard(board, { values, givens, notes = null, labels = null, 
     const cy = y + CELL / 2;
     if (v < 0) {
       if (notes && notes[i]) {
-        const open = [];
-        for (let u = 0; u < range; u++) if (!((notes[i] >> u) & 1)) open.push(u);
-        tops.push(`<text class="note" x="${cx}" y="${cy}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="24" font-weight="600" fill="${open.length ? COLORS.ink : COLORS.red}" fill-opacity=".5">${open.length ? open.join(' ') : '×'}</text>`);
+        // numbers ruled out, each struck through
+        const out = [];
+        for (let u = 0; u < range; u++) if ((notes[i] >> u) & 1) out.push(u);
+        out.forEach((u, k) => {
+          const nx = cx + (k - (out.length - 1) / 2) * 21;
+          tops.push(`<text class="note" x="${nx}" y="${cy}" dy=".36em" text-anchor="middle" font-family="${FONT}" font-size="22" font-weight="700" fill="${COLORS.ink}" fill-opacity=".45">${u}</text>` +
+            `<path class="strike" d="M${nx - 8} ${cy + 10} L${nx + 8} ${cy - 10}" stroke="${COLORS.red}" stroke-width="3" stroke-linecap="round" stroke-opacity=".75"/>`);
+        });
       }
       continue;
     }
@@ -98,6 +103,18 @@ export function drawBoard(board, { values, givens, notes = null, labels = null, 
       };
       arms.push(rect(R, 'arm ', color));
       if (hollow) cores.push(rect(R - WALL, 'core', COLORS.paper));
+    }
+    // four equal numbers round a corner: close the little hole between their arms
+    const r0 = (i / w) | 0;
+    const c0 = i % w;
+    for (const [sr, sc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const r1 = r0 + sr;
+      const c1 = c0 + sc;
+      if (r1 < 0 || c1 < 0 || r1 >= board.h || c1 >= w) continue;
+      if (values[r1 * w + c0] !== v || values[r0 * w + c1] !== v || values[r1 * w + c1] !== v) continue;
+      const gap = CELL / 2 - R;
+      // a hair over on every side so no seam shows between the four quarters
+      arms.push(`<rect class="fill" x="${sc > 0 ? cx + R - 0.5 : cx - CELL / 2 - 0.5}" y="${sr > 0 ? cy + R - 0.5 : cy - CELL / 2 - 0.5}" width="${gap + 1}" height="${gap + 1}" fill="${color}"/>`);
     }
     const delay = won ? ` style="--d:${(((i / w) | 0) + (i % w)) * 40}ms"` : '';
     out.push(`<g class="tok s-${assist ? state : 'plain'} v${v}"${delay}>${arms.join('')}<circle class="disc " cx="${cx}" cy="${cy}" r="${R}" fill="${color}"/></g>`);

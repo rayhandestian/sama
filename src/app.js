@@ -350,7 +350,20 @@ function renderSay() {
   }
   el.innerHTML = html;
   el.hidden = !html;
+  placeSay();
 }
+
+// Beside the board on a wide screen. On a phone a hint takes the place of the
+// number pad, so the words sit right under the board they talk about.
+const wide = window.matchMedia('(min-width: 861px)');
+function placeSay() {
+  const el = $('#say');
+  if (wide.matches) {
+    if (el.parentElement !== $('.side')) $('.side').prepend(el);
+  } else if (el.previousElementSibling !== $('#board')) $('#board').after(el);
+  $('.stage').classList.toggle('covered', !wide.matches && Boolean(S.hint));
+}
+wide.addEventListener('change', placeSay);
 
 function renderBook() {
   const done = BOOK.puzzles.filter(p => isDone('b' + p.id)).length;
@@ -616,6 +629,7 @@ function makeThen(keyOf) {
   const el = $('#say');
   el.hidden = false;
   el.innerHTML = `<p>${esc(T('making'))}</p>`;
+  el.scrollIntoView({ block: 'nearest' });
   setTimeout(() => {
     open(keyOf());
     window.scrollTo({ top: 0 });

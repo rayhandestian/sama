@@ -18,7 +18,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 button, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+a { -webkit-tap-highlight-color: transparent; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
 h2 { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; margin: 0; }
@@ -66,10 +67,12 @@ p { margin: 0; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .tools button, .more button, .say button { border: 0; border-radius: 999px; padding: 9px 15px; font-size: 14px; font-weight: 700; background: var(--line); color: var(--paper); }
 .tools button:disabled { opacity: 0.4; }
-.tools .go, .more .wide { background: var(--sun); color: var(--ink); }
+.tools .go:not(:disabled), .more .wide { background: var(--sun); color: var(--ink); }
 .tools button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
 
-.say { margin-top: 16px; padding: 16px 18px; border-radius: 16px; background: var(--paper); color: var(--ink); }
+.say { padding: 16px 18px; border-radius: 16px; background: var(--paper); color: var(--ink); }
+.stage .say { margin-top: 14px; }
+.stage.covered .pad, .stage.covered .tools { display: none; }
 .say p + p, .say ol + p { margin-top: 8px; }
 .say ol { margin: 0; padding-left: 1.3em; }
 .say li + li { margin-top: 5px; }

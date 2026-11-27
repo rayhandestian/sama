@@ -82,12 +82,27 @@ test('labels put a lettered badge on the named cells and dim the rest', () => {
   assert.equal(count(svg, /class="dim"/g), 7);
 });
 
-test('notes show the candidates still open in a blank cell', () => {
+test('notes show the numbers ruled out of a blank cell, each struck through', () => {
   const { board, givens } = parse('../..');
   const notes = new Uint8Array(4);
-  notes[0] = 0b00100; // 2 ruled out
-  const svg = drawBoard(board, { values: givens, givens, notes, range: 3 });
-  assert.match(svg, /class="note"[^>]*>0 1</);
+  notes[0] = 0b00101; // 0 and 2 ruled out
+  const svg = drawBoard(board, { values: givens, givens, notes });
+  assert.deepEqual([...svg.matchAll(/class="note"[^>]*>(\d)</g)].map(m => m[1]), ['0', '2']);
+  assert.equal(count(svg, /class="strike"/g), 2);
+});
+
+test('with 3 and 4 put away, notes about them are not drawn', () => {
+  const { board, givens } = parse('../..');
+  const notes = new Uint8Array(4);
+  notes[0] = 0b11000;
+  assert.equal(count(drawBoard(board, { values: givens, givens, notes, range: 3 }), /class="note"/g), 0);
+});
+
+test('a 2x2 block of equal numbers is drawn without a hole in the middle', () => {
+  const { board, givens } = parse('22/22');
+  assert.equal(count(drawBoard(board, { values: givens, givens }), /class="fill"/g), 4);
+  const ring = parse('222/2.2/222');
+  assert.equal(count(drawBoard(ring.board, { values: ring.givens, givens: ring.givens }), /class="fill"/g), 0);
 });
 
 test('boardSvg wraps the drawing in a standalone svg sized to the board', () => {
