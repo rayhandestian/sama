@@ -23,7 +23,7 @@ This started as a guess that a self-describing grid might make a puzzle. These a
 
 - **Only 0, 1 and 2 ever appear.** You are allowed 0 to 4, but a 3 or a 4 can never be true on a finite board, of any shape. The proof is three lines. The page lets you find this out and then offers to put the 3 and 4 away.
 - **A solved grid is made of dots, pairs and loops.** A 0 stands alone, 1s come in touching pairs, and 2s chain into closed loops. The rule never mentions shapes.
-- **Very few givens are needed.** The fewest that can pin down an n×n board are 0, 0, 1, 1, 2, 2, 3, 3 for n = 1 to 8, found by exhaustive search. There is exactly one 8×8 puzzle with three givens, up to turning and flipping it:
+- **Very few givens are needed.** The fewest that can pin down an n×n board are 0, 0, 1, 1, 2, 2, 3, 3, 4 for n = 1 to 9, found by exhaustive search. That is ⌊(n−1)/2⌋ every time, and I do not know why. There is exactly one 8×8 puzzle with three givens, up to turning and flipping it:
 
   ![An 8×8 puzzle with three givens, and its solution](docs/img/three-givens.svg)
 
@@ -42,7 +42,7 @@ No person has checked any of this. What stands in for that:
 | Every puzzle in the book has exactly one solution | The JavaScript engine (`npm test`), and separately a SAT solver that also allows 3s and 4s (`python3 audit/audit.py`) |
 | Every puzzle can be solved without guessing, at its stated level | The deduction engine, which only ever takes steps it can justify; plus `tools/e2e.py`, which solves one puzzle of every level in a real browser using nothing but the page's hints |
 | The counts of grids | Three programs written separately (C++, Python, SAT), and a recount by another instance of the model that was given only the definition |
-| The fewest-givens table | `math/fewest.cpp` (exhaustive), and the same recount for sizes 3 to 7 |
+| The fewest-givens table | `math/fewest.cpp` (exhaustive for sides up to 8; for 9, exhaustive that three are not enough, plus one four-given example checked by the engine and by SAT) |
 | The proofs in `docs/maths.md` | Small cases by computer (`test/maths.test.js`); a hostile read by another instance |
 | The page works | `tools/e2e.py`: taps, drags, keys, hints, reload, both languages, a phone-sized screen |
 | It is fun | Two instances of the model solved four puzzles by hand, cold, and said what they thought. No human has played it. |

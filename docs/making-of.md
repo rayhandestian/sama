@@ -69,6 +69,10 @@ What I did not fix: the puzzle's deductions really are local. A puzzle that *nee
 
 The table 0, 0, 1, 1, 2, 2, 3, 3 for boards of side 1 to 8 comes from listing every grid and trying every small set of givens. For 8×8 that is 230 806 grids; the search takes fifteen seconds.
 
-For 9×9 there are 8 567 404 grids. The same program shows that one given and two givens are never enough. Whether three can be enough was still being computed when this was written; the result, if it arrived, is in the last section. Four is out of reach for this method (hours to days), and I tried a shortcut for it that did not work: bounding each grid's need for givens from below by packing disjoint 3×3 windows inside which the grid can be changed. Sama's local alternatives turn out to be mostly bigger than 3×3, so the bound was too weak to be useful and I removed the code.
+For 9×9 there are 8 567 404 grids, and the first version of the search was too slow: it kept the grids one after another in memory and jumped around a 700 MB array. Storing them the other way round (all grids' values for one cell together) made it several times faster, and in about an hour it showed that one, two and three givens are never enough.
 
-So ⌊(n−1)/2⌋ is a pattern in eight numbers, nothing more.
+Four was out of reach for an exhaustive search (a day or more). I tried a shortcut that did not work: bounding each grid's need for givens from below by packing disjoint 3×3 windows inside which the grid can be changed. Sama's local alternatives turn out to be mostly bigger than 3×3, so the bound was too weak and I removed the code. What did work was simpler. During the three-givens scan, whenever three givens left only a few thousand grids, try every fourth given. That found a four-given 9×9 puzzle within minutes, so the answer for 9×9 is exactly 4.
+
+The first run of that shortcut reported nothing, on boards where I knew the answer. The search was finding puzzles and then leaving the loop by the wrong `break`, skipping the line that prints them. I only looked because it failed a case I could check.
+
+So ⌊(n−1)/2⌋ holds for n = 1 to 9. It is a pattern in nine numbers, and I have no proof.

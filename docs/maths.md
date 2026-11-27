@@ -113,20 +113,26 @@ For a fixed number of rows the counts obey a linear recurrence. `math/narrow.py`
 
 How few givens can a puzzle have and still have exactly one solution? `math/fewest.cpp` lists every grid of a given size and searches all small sets of givens.
 
-| side n | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
-|---|---|---|---|---|---|---|---|---|
-| fewest givens | 0 | 0 | 1 | 1 | 2 | 2 | 3 | 3 |
-| such puzzles, up to turning and flipping | – | – | 2 | 1 | 9 | 6 | 53 | 1 |
+| side n | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|
+| fewest givens | 0 | 0 | 1 | 1 | 2 | 2 | 3 | 3 | 4 |
+| such puzzles, up to turning and flipping | – | – | 2 | 1 | 9 | 6 | 53 | 1 | at least 1 |
 
-Status: **computed**. The 1×1 and 2×2 boards have a single grid each, so the empty puzzle is already unique.
+Status: **computed**. The 1×1 and 2×2 boards have a single grid each, so the empty puzzle is already unique. For sides 3 to 8 the search is complete: it lists every smallest puzzle (`math/fewest/`).
 
 There is exactly one 8×8 puzzle with three givens, up to symmetry:
 
 ![An 8×8 puzzle with three givens and its solution](img/three-givens.svg)
 
-All six sizes from 3 to 8 are playable in the page's "Minimal" chapter. They can be solved without guessing, though the larger ones need long what-ifs.
+For 9×9 there are 8 567 404 grids, and the two halves of the answer come from different runs. `fewest 9 3 first` goes through every set of one, two and three givens and finds none that works (about an hour). `fewest 9 3 extend` looks at sets of three givens that leave only a few grids and tries a fourth; it found this one within minutes:
 
-The values so far equal ⌊(n−1)/2⌋. Eight data points do not make a theorem, and I have no argument for it. For 9×9 the same program has shown that one and two givens are not enough; see [making-of.md](making-of.md) for how far the search for three got.
+![A 9×9 puzzle with four givens and its solution](img/four-givens.svg)
+
+So the answer for 9×9 is exactly 4. I do not know how many such puzzles there are.
+
+The six puzzles for sides 3 to 8 are playable in the page's "Minimal" chapter: they can be solved without guessing, though the larger ones need long what-ifs. The 9×9 one above is not in the page, because my deduction engine cannot solve it: single what-ifs are not enough, and it would have to nest one supposition inside another. It does have exactly one solution (the exact solver and the SAT check agree).
+
+The values so far equal ⌊(n−1)/2⌋ for every n from 1 to 9. Nine data points do not make a theorem, and I have no argument for it.
 
 ## 6. Why "same", and not some other relation
 
@@ -150,7 +156,7 @@ Status: **computed**, with these two **proved**:
 
 ## 7. What I don't know
 
-1. Is the fewest number of givens on an n×n board always ⌊(n−1)/2⌋?
+1. Is the fewest number of givens on an n×n board always ⌊(n−1)/2⌋? It is for n up to 9.
 2. Is it NP-complete to decide whether a Sama puzzle (on a board with holes, say) has a solution? Every constraint is local, which makes me expect so, but I have not built the gadgets.
 3. Which boards have a Sama grid at all?
 4. Is there a closed form, or at least a proved growth rate, for the number of grids?

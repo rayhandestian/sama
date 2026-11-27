@@ -106,3 +106,12 @@ test('the stored lists of fewest-givens puzzles are what the page claims: unique
     assert.ok(shapes.size >= 1);
   }
 });
+
+test('a 9x9 puzzle with four givens has exactly one solution', () => {
+  const [puzzle, solution] = readFileSync(new URL('../math/fewest/9-example.txt', import.meta.url), 'utf8').trim().split(' ');
+  const { board, givens } = parse(puzzle);
+  assert.equal(givens.filter(v => v >= 0).length, 4);
+  const res = solve(board, givens, { limit: 2 });
+  assert.equal(res.count, 1);
+  assert.equal([...res.solutions[0]].join(''), solution.replaceAll('/', ''));
+});

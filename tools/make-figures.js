@@ -41,6 +41,10 @@ save('hero.svg', strip([{ text: hero.puzzle }, { text: hero.puzzle, values: hero
 const three = book.find(p => p.level === 6 && p.rows === 8);
 save('three-givens.svg', strip([{ text: three.puzzle }, { text: three.puzzle, values: three.solution }], { width: 860, title: 'An 8x8 puzzle with three givens, and its only solution' }));
 
+// and four for a 9x9 board
+const [nineP, nineS] = readFileSync(new URL('../math/fewest/9-example.txt', import.meta.url), 'utf8').trim().split(' ');
+save('four-givens.svg', strip([{ text: nineP }, { text: nineP, values: nineS }], { width: 860, title: 'A 9x9 puzzle with four givens, and its only solution' }));
+
 // the rule at a glance
 save('example.svg', strip([{ text: '.../.../...', values: '011/122/122' }], { width: 220, title: 'A finished 3x3 grid' }));
 

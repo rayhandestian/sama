@@ -7,7 +7,14 @@
   "private": true,
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
+    "book": "node tools/make-book.js",
     "build": "node tools/build.js",
-    "book": "node tools/make-book.js"
+    "figures": "node tools/make-figures.js",
+    "pdf": "node tools/make-print.js && python3 tools/make-pdf.py",
+    "audit": "python3 audit/audit.py",
+    "e2e": "python3 tools/e2e.py"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
