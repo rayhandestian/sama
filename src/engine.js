@@ -102,32 +102,51 @@ export function liars(board, values) {
   return out;
 }
 
+/** The flips and turns that map an h x w rectangle onto itself, as [name, (r, c) => [r2, c2]]. */
+function symmetries(h, w) {
+  const maps = [];
+  if (h === w) maps.push(['transpose', (r, c) => [c, r]], ['anti-transpose', (r, c) => [w - 1 - c, h - 1 - r]]);
+  maps.push(['mirror', (r, c) => [r, w - 1 - c]], ['flip', (r, c) => [h - 1 - r, c]], ['half-turn', (r, c) => [h - 1 - r, w - 1 - c]]);
+  if (h === w) maps.push(['quarter-turn', (r, c) => [c, w - 1 - r]], ['quarter-turn back', (r, c) => [h - 1 - c, r]]);
+  return maps;
+}
+
+function image(board, values, f) {
+  const { h, w } = board;
+  const out = new Int8Array(board.n);
+  for (let r = 0; r < h; r++) {
+    for (let c = 0; c < w; c++) {
+      const [r2, c2] = f(r, c);
+      out[r2 * w + c2] = values[r * w + c];
+    }
+  }
+  return out;
+}
+
 /**
  * Does a filled grid look the same after a flip or turn of the board?
  * Returns the name of the first symmetry found, or null.
  */
 export function symmetryOf(board, values) {
-  const { h, w } = board;
-  const maps = [];
-  if (h === w) {
-    maps.push(['transpose', (r, c) => [c, r]], ['anti-transpose', (r, c) => [w - 1 - c, h - 1 - r]]);
-  }
-  maps.push(['mirror', (r, c) => [r, w - 1 - c]], ['flip', (r, c) => [h - 1 - r, c]], ['half-turn', (r, c) => [h - 1 - r, w - 1 - c]]);
-  if (h === w) maps.push(['quarter-turn', (r, c) => [c, w - 1 - r]]);
-  for (const [name, f] of maps) {
-    let same = true;
-    for (let r = 0; r < h && same; r++) {
-      for (let c = 0; c < w; c++) {
-        const [r2, c2] = f(r, c);
-        if (values[r * w + c] !== values[r2 * w + c2]) {
-          same = false;
-          break;
-        }
-      }
-    }
-    if (same) return name;
+  for (const [name, f] of symmetries(board.h, board.w)) {
+    const turned = image(board, values, f);
+    if (turned.every((v, i) => v === values[i])) return name;
   }
   return null;
+}
+
+/**
+ * One name for a grid and all its flipped and turned copies: the smallest of
+ * their texts. Two grids are "the same up to symmetry" when these agree.
+ * (For boards without holes.)
+ */
+export function canonicalForm(board, values) {
+  let best = format(board, values);
+  for (const [, f] of symmetries(board.h, board.w)) {
+    const text = format(board, image(board, values, f));
+    if (text < best) best = text;
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------

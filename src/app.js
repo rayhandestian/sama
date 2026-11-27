@@ -264,7 +264,9 @@ function applyHint() {
 
 // --- drawing ------------------------------------------------------------------
 
-const levelKey = id => LEVELS[id - 1].key;
+// the five made-to-order levels, then the chapter of fewest-givens puzzles (book only)
+const CHAPTERS = [...LEVELS.map(l => ({ id: l.id, key: l.key })), { id: 6, key: 'minimal' }];
+const levelKey = id => CHAPTERS[id - 1].key;
 
 function titleOf(p) {
   if (p.bookId) {
@@ -369,7 +371,7 @@ function renderBook() {
   const done = BOOK.puzzles.filter(p => isDone('b' + p.id)).length;
   $('#book-title').textContent = T('puzzles');
   $('#book-count').textContent = T('doneOf', { done, total: BOOK.puzzles.length });
-  $('#tabs').innerHTML = LEVELS.map(l =>
+  $('#tabs').innerHTML = CHAPTERS.map(l =>
     `<button role="tab" data-tab="${l.id}" aria-selected="${tab === l.id}">${esc(T(l.key))}</button>`).join('');
   $('#blurb').textContent = T(levelKey(tab) + 'Blurb');
   let n = 0;

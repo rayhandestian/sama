@@ -72,3 +72,17 @@ test('symmetryOf names a symmetry of a filled grid, or returns null', async () =
   const tall = parse('01/10/01/10');
   assert.equal(symmetryOf(tall.board, tall.givens), 'half-turn');
 });
+
+test('canonicalForm is the same for a grid and its turned or flipped copies, and differs for other grids', async () => {
+  const { canonicalForm } = await import('../src/engine.js');
+  const a = parse('012/200/110');
+  const turned = parse('120/101/002'); // a, a quarter-turn round
+  const flipped = parse('210/002/011'); // a, mirrored left to right
+  const other = parse('011/122/122');
+  assert.equal(canonicalForm(a.board, a.givens), canonicalForm(turned.board, turned.givens));
+  assert.equal(canonicalForm(a.board, a.givens), canonicalForm(flipped.board, flipped.givens));
+  assert.notEqual(canonicalForm(a.board, a.givens), canonicalForm(other.board, other.givens));
+  const tall = parse('01/10/11/20');
+  const tallTurned = parse('02/11/01/10'); // half turn
+  assert.equal(canonicalForm(tall.board, tall.givens), canonicalForm(tallTurned.board, tallTurned.givens));
+});

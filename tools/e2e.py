@@ -134,8 +134,9 @@ with sync_playwright() as p:
     check('next moves to puzzle 2', pg.url.endswith('#b2'))
 
     # one puzzle from every level, solved by hints alone
-    for level in (2, 3, 4, 5):
-        pz = next(x for x in book if x['level'] == level)
+    for level in (2, 3, 4, 5, 6):
+        # the first puzzle of each level; for the minimal chapter the last and hardest, 8x8 from three givens
+        pz = [x for x in book if x['level'] == level][-1 if level == 6 else 0]
         pg.goto(URL + f"#b{pz['id']}")
         pg.reload()
         pg.wait_for_selector('#board .tile')
