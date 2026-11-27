@@ -115,7 +115,13 @@ function open(key) {
   tab = p.levelId;
   store.last = p.key;
   save();
-  if (location.hash !== '#' + p.key) history.replaceState(null, '', '#' + p.key);
+  if (location.hash !== '#' + p.key) {
+    try {
+      history.replaceState(null, '', '#' + p.key);
+    } catch {
+      location.hash = p.key; // some embedding frames refuse replaceState
+    }
+  }
   clearInterval(ticker);
   ticker = setInterval(tick, 1000);
   renderAll();

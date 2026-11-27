@@ -2,7 +2,7 @@
 <html lang="en" data-repo="https://github.com/rayhandestian/sama">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sama</title>
 <meta name="description" content="Sama is a logic puzzle with one rule: every number counts the neighbours that match it.">
 <meta name="theme-color" content="#1F2F9E">
@@ -1547,7 +1547,13 @@ function open(key) {
   tab = p.levelId;
   store.last = p.key;
   save();
-  if (location.hash !== '#' + p.key) history.replaceState(null, '', '#' + p.key);
+  if (location.hash !== '#' + p.key) {
+    try {
+      history.replaceState(null, '', '#' + p.key);
+    } catch {
+      location.hash = p.key; // some embedding frames refuse replaceState
+    }
+  }
   clearInterval(ticker);
   ticker = setInterval(tick, 1000);
   renderAll();
