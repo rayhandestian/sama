@@ -1,6 +1,6 @@
 """Run the C++ counter and store the results in math/counts.json.
 
-    g++ -O2 -o math/build/count math/count.cpp
+    mkdir -p math/build && g++ -O2 -o math/build/count math/count.cpp
     python3 math/make_counts.py            # rectangles up to 12x12 (about a minute)
     python3 math/make_counts.py 14         # also squares up to 14x14
                                            # (13: two minutes; 14: about 12 minutes and 3 GB)

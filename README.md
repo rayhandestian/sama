@@ -83,6 +83,7 @@ node tools/make-book.js      # regenerate data/book.json from its seeds (about 2
 node tools/build.js          # rebuild docs/index.html
 pip install python-sat && python3 audit/audit.py     # the independent check
 pip install playwright && python3 tools/e2e.py       # the browser test; needs Chrome
+mkdir -p math/build
 g++ -O2 -o math/build/count math/count.cpp && math/build/count 10      # count 10x10 grids
 g++ -O2 -o math/build/fewest math/fewest.cpp && math/build/fewest 7    # fewest givens on 7x7
 ```

@@ -1,6 +1,6 @@
 """Sama grids on boards of fixed small height: find the linear recurrence each count obeys.
 
-    python3 math/narrow.py        # needs math/build/count
+    python3 math/narrow.py        # needs math/build/count (see README)
 
 For a fixed number of rows m, the counts c(n) of Sama grids on the m x n board
 satisfy a linear recurrence (the frontier of a column-by-column scan has finitely
