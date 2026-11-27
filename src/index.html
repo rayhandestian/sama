@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" data-repo="__REPO__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sama</title>
+<meta name="description" content="Sama is a logic puzzle with one rule: every number counts the neighbours that match it.">
+<meta name="theme-color" content="#1F2F9E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231F2F9E'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%23F7F8FC' stroke-width='9'/%3E%3Ccircle cx='32' cy='32' r='4.5' fill='%23FFB81C'/%3E%3C/svg%3E">
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="mark">
+      <svg viewBox="0 0 92 28" width="69" height="21" aria-hidden="true">
+        <circle cx="10" cy="14" r="7" fill="#F7F8FC"/>
+        <rect x="26" y="7" width="30" height="14" rx="7" fill="#FFB81C"/>
+        <circle cx="76" cy="14" r="8.5" fill="none" stroke="#F7F8FC" stroke-width="5"/>
+      </svg>
+      <span>sama</span>
+    </div>
+    <div class="langs" role="group" aria-label="Language / Bahasa">
+      <button data-lang="en" lang="en">English</button>
+      <button data-lang="id" lang="id">Indonesia</button>
+    </div>
+  </header>
+
+  <h1 class="rule" id="rule"></h1>
+
+  <main class="play">
+    <section class="stage">
+      <div class="bar">
+        <button class="nav" id="prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19"/></svg></button>
+        <div class="where"><strong id="title"></strong> <span id="sub"></span></div>
+        <span class="clock" id="clock"></span>
+        <button class="nav" id="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19"/></svg></button>
+      </div>
+      <svg id="board" tabindex="0" role="application" aria-label="Sama"></svg>
+      <div class="pad" id="pad" role="group"></div>
+      <div class="tools">
+        <button class="go" id="hint"></button>
+        <button id="notes" aria-pressed="false"></button>
+        <button id="undo"></button>
+        <button id="redo"></button>
+        <button id="restart"></button>
+      </div>
+      <div class="say" id="say" aria-live="polite" hidden></div>
+    </section>
+
+    <aside class="side">
+      <details class="how">
+        <summary id="how-title"></summary>
+        <div id="how-body"></div>
+      </details>
+
+      <section class="book">
+        <div class="head"><h2 id="book-title"></h2><span id="book-count"></span></div>
+        <div class="tabs" id="tabs" role="tablist"></div>
+        <p class="blurb" id="blurb"></p>
+        <div class="chips" id="chips"></div>
+      </section>
+
+      <section class="more">
+        <button class="wide" id="daily"></button>
+        <h2 id="make-title"></h2>
+        <div class="make">
+          <label><span id="make-level-label"></span><select id="make-level"></select></label>
+          <label><span id="make-size-label"></span><select id="make-size"></select></label>
+          <button id="make-go"></button>
+        </div>
+      </section>
+
+      <section class="opts">
+        <label><input type="checkbox" id="opt-assist"><span id="opt-assist-label"></span></label>
+        <label><input type="checkbox" id="opt-34"><span id="opt-34-label"></span></label>
+      </section>
+
+      <footer id="foot"></footer>
+    </aside>
+  </main>
+</div>
+<script type="application/json" id="book-data">/*__BOOK__*/</script>
+<script type="module">
+/*__JS__*/
+</script>
+</body>
+</html>
